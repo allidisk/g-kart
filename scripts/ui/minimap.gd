@@ -1,0 +1,101 @@
+class_name Minimap
+extends Control
+## Top-down map of the track: the ice inside the walls, the start line, and
+## every kart as a dot in its paint colour (yours bigger, with a gold ring).
+## Rotated so the long side of the track runs across.
+
+var race: Race
+
+var _outer := PackedVector2Array()
+var _inner := PackedVector2Array()
+var _centre := PackedVector2Array()
+var _scale := 1.0
+var _offset := Vector2.ZERO
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resized.connect(_fit)
+	_fit()
+
+
+func _fit() -> void:
+	if race == null or race.track == null:
+		return
+	var t := race.track
+	var walls := t.wall_outlines()
+	var pts := PackedVector2Array()
+	for p in t.points:
+		pts.append(Vector2(p.x, p.z))
+	_centre = pts
+	_outer = walls[0] if walls.size() > 0 else PackedVector2Array()
+	_inner = walls[1] if walls.size() > 1 else PackedVector2Array()
+	var all := _outer if not _outer.is_empty() else pts
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in all:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var span := hi - lo
+	var avail := size - Vector2(16, 16)
+	_scale = minf(avail.x / span.x, avail.y / span.y)
+	_offset = size * 0.5 - (lo + span * 0.5) * _scale
+	queue_redraw()
+
+
+func _map(p: Vector2) -> Vector2:
+	return p * _scale + _offset
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	if race == null:
+		return
+	if not _outer.is_empty():
+		draw_colored_polygon(_mapped(_outer), Color(0.85, 0.93, 1.0, 0.95))
+		draw_polyline(_closed(_mapped(_outer)), UIStyle.NAVY, 3.0, true)
+	if not _inner.is_empty():
+		draw_colored_polygon(_mapped(_inner), Color(0.09, 0.1, 0.27, 0.9))
+		draw_polyline(_closed(_mapped(_inner)), UIStyle.NAVY, 3.0, true)
+	if _outer.is_empty() and not _centre.is_empty():
+		draw_polyline(_closed(_mapped(_centre)), Color(0.85, 0.93, 1.0), race.track.road_width * _scale, true)
+	# Start line across the road at offset 0.
+	var t := race.track
+	var a := t.to_local(t.point_at(0.0, -t.road_width * 0.5))
+	var b := t.to_local(t.point_at(0.0, t.road_width * 0.5))
+	draw_line(_map(Vector2(a.x, a.z)), _map(Vector2(b.x, b.z)), Color.WHITE, 4.0)
+	draw_line(_map(Vector2(a.x, a.z)), _map(Vector2(b.x, b.z)), UIStyle.NAVY, 1.5)
+	# Karts: back of the pack first, you on top.
+	var order := race.standings()
+	for i in range(order.size() - 1, -1, -1):
+		var k: Kart = order[i]
+		if k == race.player:
+			continue
+		_dot(k, 6.0, Color.WHITE if i > 0 else UIStyle.GOLD)
+	_dot(race.player, 9.0, UIStyle.GOLD)
+
+
+func _dot(k: Kart, r: float, rim: Color) -> void:
+	var l := race.track.to_local(k.global_position)
+	var p := _map(Vector2(l.x, l.z))
+	var def: CharacterDef = k.get_meta("def")
+	draw_circle(p, r + 3.0, UIStyle.NAVY)
+	draw_circle(p, r + 1.5, rim)
+	draw_circle(p, r - 0.5, def.kart_paint)
+
+
+func _mapped(pts: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(_map(p))
+	return out
+
+
+func _closed(pts: PackedVector2Array) -> PackedVector2Array:
+	var out := pts.duplicate()
+	if not out.is_empty():
+		out.append(out[0])
+	return out

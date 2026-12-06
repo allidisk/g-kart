@@ -1,0 +1,14 @@
+.godot/
+/android/
+*.tmp
+/recordings/
+
+# Previews made while working (not part of the game)
+/sound_test.mp4
+/channel_g_square_halls.png*
+/channel_g_studios.png*
+/expression_sheet.png*
+/station_clip_preview.png*
+
+# Downloaded sound-pack zips (already unpacked next to them)
+/audio/sfx/*.zip

@@ -1,0 +1,1278 @@
+class_name ItemSystem
+extends Node3D
+## Items in a race: rows of item boxes across the track, picking them up (a
+## short roulette, then you hold one item), and what each item does when
+## used. Items are listed in ItemInfo (see docs/ITEMS.md).
+##
+## All 14 are built. Homing ones (Paper Plane, Homing Bomb, Sprout Swarm)
+## follow the track via Homer. Captain's Whistle and Beat Boost keep running
+## after use and read the button (kart.item_active). Player-side screen
+## effects (sonar vision, slow-mo replay, beat pips) are in ItemFx.
+##
+## Debug: --giveitem=<id> keeps handing the player that item;
+## --afflict=blind|slowmo keeps doing that to the player.
+##
+## Anything that hurts a kart goes through strike(), so an Aero Bubble can
+## soak it up. Each item's look follows its own game (docs/ITEMS.md).
+
+const ROULETTE := 1.6
+const PICKUP_RADIUS := 1.7
+
+## Spikeball: speed (m/s), wall bounces it lasts, how long a hit spins you.
+const SPIKE_SPEED := 42.0
+const SPIKE_BOUNCES := 3
+const SPIKE_SPIN := 1.5
+## Shockwave: reach (m), how hard it shoves, how much speed it knocks off.
+const SHOCK_RADIUS := 10.0
+const SHOCK_PUSH := 16.0
+const SHOCK_SLOW := 0.45
+## Emergency Beverage: boost length (s).
+const BEVERAGE_BOOST := 2.6
+## Aero Bubble: how long it lasts if nothing pops it (s).
+const BUBBLE_TIME := 18.0
+## Bag of Chips: chips in the trail, gap between them (s), skid length (s).
+const CHIPS := 7
+const CHIP_GAP := 0.12
+const CHIP_SKID := 0.9
+## Plant Bait: how long the snapper holds you (s).
+const BAIT_HOLD := 1.3
+## Double or Nothing: chance of the good side, boost / spin lengths (s).
+const COIN_WIN := 0.5
+const COIN_BOOST := 3.6
+const COIN_SPIN := 1.3
+## Paper Plane: speed (m/s), spin length (s).
+const PLANE_SPEED := 37.0
+const PLANE_SPIN := 1.3
+## Homing Bomb: speed (m/s), cruising height (m), blast reach (m), spin (s), shove.
+const BOMB_SPEED := 52.0
+const BOMB_HEIGHT := 7.0
+const BOMB_RADIUS := 6.5
+const BOMB_SPIN := 1.8
+const BOMB_PUSH := 12.0
+## Sprout Swarm: sprouts, their speed, how long one clings (s), top speed while clung on.
+const SPROUTS := 3
+const SPROUT_SPEED := 33.0
+const SPROUT_CLING := 3.0
+const SPROUT_SLOW := 0.72
+## Captain's Whistle: ring size at the tap / fully grown (m), time to grow (s),
+## longest hold (s), pull strength, speed kept.
+const WHISTLE_MIN := 4.0
+const WHISTLE_MAX := 14.0
+const WHISTLE_GROW := 1.4
+const WHISTLE_HOLD := 3.0
+const WHISTLE_PULL := 15.0
+const WHISTLE_SLOW := 0.6
+## Slow-Mo Replay: how long everyone else is slowed (s).
+const SLOWMO_TIME := 3.5
+## Beat Boost: time between beats (s), how close to the beat counts (s), boost per streak.
+const BEAT_GAP := 0.55
+const BEAT_WINDOW := 0.14
+const BEAT_BOOSTS := [0.7, 1.1, 1.8]
+## Sonar Pulse: how long karts ahead are blinded (s), how far ahead it reaches (m of track).
+const SONAR_TIME := 4.0
+const SONAR_REACH := 400.0
+
+signal item_used(kart: Kart, id: String)
+
+var race: Race
+var boxes: Array[ItemBox] = []
+
+var _rng := RandomNumberGenerator.new()
+var _was_pressed := {}
+var _bubbles := {}      # Kart -> AeroBubble
+var _chip_trails := {}  # Kart -> [chips left, time to next]
+var _log := "--racelog" in OS.get_cmdline_user_args() or "racelog" in OS.get_cmdline_user_args()
+var _give := ""
+var _give_t := 1.0
+var _tick := 0.0    # time to the next roulette tick
+var _afflict := ""  # debug: --afflict=blind|slowmo keeps doing that to the player
+
+
+func _ready() -> void:
+	add_to_group("item_system")
+	var fx := ItemFx.new()
+	fx.items = self
+	add_child(fx)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--giveitem="):
+			_give = a.trim_prefix("--giveitem=")
+		if a.begins_with("--afflict="):
+			_afflict = a.trim_prefix("--afflict=")
+	_rng.randomize()
+	var t := race.track
+	if race.time_trial:
+		return   # Time Trial: no item boxes, just driving
+	var n := 0
+	for row: Array in t.item_rows():
+		var f: float = row[0]
+		for lane: float in row[1]:
+			var b := ItemBox.new()
+			b.palette = n
+			n += 1
+			add_child(b)
+			b.global_position = t.to_global(t.point_at(t.length() * f, lane))
+			boxes.append(b)
+
+
+func _physics_process(delta: float) -> void:
+	if race.state == "countdown":
+		return
+	var order := race.standings()
+	for k in race.karts:
+		if k.item_roll > 0.0:
+			k.item_roll = maxf(k.item_roll - delta, 0.0)
+			if k == race.player:
+				_roulette_sound(delta)
+		# Drive through a box: take an item, if your hands are free.
+		if k.item == "":
+			for b in boxes:
+				if not b.taken and _flat_dist(b.global_position, k.global_position) < PICKUP_RADIUS:
+					b.take()
+					Sfx.at(b, "item_box", 3.0 if k == race.player else 0.0)
+					k.item = ItemInfo.roll(order.find(k), order.size(), _rng)
+					k.item_roll = ROULETTE
+					break
+		# Use it (on the press, once the roulette has stopped).
+		var pressed := k.use_item
+		if pressed and not _was_pressed.get(k, false) and k.item != "" and k.item_roll <= 0.0 and k.spin_time <= 0.0 and k.hold_time <= 0.0 and k.item_active == "":
+			var id := k.item
+			k.item = ""
+			_use(k, id)
+		_was_pressed[k] = pressed
+	# Debug (--giveitem=<id>): keep handing the player that item, for testing.
+	if _give != "" and race.player.item == "" and race.player.item_roll <= 0.0:
+		_give_t -= delta
+		if _give_t <= 0.0:
+			_give_t = 2.5
+			race.player.item = _give
+			race.player.item_roll = ROULETTE
+	if _afflict == "blind" and race.player.blind_time <= 0.0:
+		race.player.blind_time = SONAR_TIME
+	elif _afflict == "slowmo" and race.player.slowmo_time <= 0.0:
+		race.player.slowmo_time = SLOWMO_TIME
+	# Chip trails drop one chip at a time behind the kart.
+	for k: Kart in _chip_trails.keys():
+		var tr: Array = _chip_trails[k]
+		tr[1] -= delta
+		if tr[1] <= 0.0:
+			tr[1] = CHIP_GAP
+			tr[0] -= 1
+			var c := Chip.new()
+			c.system = self
+			c.owner_kart = k
+			add_child(c)
+			var side := _flat_forward(k).cross(Vector3.UP)
+			c.global_position = k.global_position - _flat_forward(k) * 1.8 + side * _rng.randf_range(-0.7, 0.7) + Vector3.UP * 0.06
+			if tr[0] <= 0:
+				_chip_trails.erase(k)
+
+
+## Your item roulette: ticks while it spins, a ding when it lands.
+func _roulette_sound(delta: float) -> void:
+	_tick -= delta
+	if race.player.item_roll <= 0.0:
+		Sfx.ui("roulette_done")
+		_tick = 0.0
+	elif _tick <= 0.0:
+		_tick = 0.085
+		Sfx.ui("roulette")
+
+
+func _use(k: Kart, id: String) -> void:
+	Sfx.at(k, "item_" + id, 3.0 if k == race.player else 0.0, 1.0, true)
+	match id:
+		"spikeball":
+			var s := Spikeball.new()
+			s.system = self
+			s.owner_kart = k
+			add_child(s)
+			var fwd := _flat_forward(k)
+			s.global_position = k.global_position + fwd * 2.2 + Vector3.UP * 0.6
+			s.velocity = fwd * SPIKE_SPEED
+		"shockwave":
+			_shockwave(k)
+		"emergency_beverage":
+			k.give_boost(BEVERAGE_BOOST)
+			if k.driver:
+				k.driver.express("happy", 1.5)
+		"aero_bubble":
+			if _bubbles.has(k):
+				(_bubbles[k] as AeroBubble).life = BUBBLE_TIME   # topped up
+			else:
+				var b := AeroBubble.new()
+				b.kart = k
+				b.system = self
+				add_child(b)
+				_bubbles[k] = b
+		"bag_of_chips":
+			_chip_trails[k] = [CHIPS, 0.0]
+		"plant_bait":
+			var p := PlantBait.new()
+			p.system = self
+			p.owner_kart = k
+			add_child(p)
+			p.global_position = k.global_position - _flat_forward(k) * 2.4 + Vector3.UP * 0.02
+		"paper_plane":
+			var pl := PaperPlane.new()
+			pl.system = self
+			pl.owner_kart = k
+			pl.target = kart_ahead(k)
+			pl.speed = PLANE_SPEED
+			pl.height = 1.4
+			add_child(pl)
+			pl.launch(k)
+		"homing_bomb":
+			var hb := HomingBomb.new()
+			hb.system = self
+			hb.owner_kart = k
+			hb.target = leader(k)
+			hb.speed = BOMB_SPEED
+			hb.height = BOMB_HEIGHT
+			hb.life = 20.0
+			add_child(hb)
+			hb.launch(k, 0.0)
+		"sprout_swarm":
+			var tgt := kart_ahead(k)
+			for i in SPROUTS:
+				var sp := Sprout.new()
+				sp.system = self
+				sp.owner_kart = k
+				sp.target = tgt
+				sp.slot = i
+				sp.speed = SPROUT_SPEED * (1.0 - 0.06 * i)
+				sp.height = 0.0
+				add_child(sp)
+				sp.launch(k, 2.0)
+				sp.lane += (i - 1) * 1.4
+		"captains_whistle":
+			var w := Whistle.new()
+			w.system = self
+			w.kart = k
+			add_child(w)
+		"slow_mo":
+			for o in race.karts:
+				if o != k and not o.finished and strike(o):
+					o.slowmo_time = SLOWMO_TIME
+					if _log:
+						print("SLOWMO %6.2f %s" % [race.race_time, _id(o)])
+					if o != race.player:   # the player gets the replay look on screen instead
+						var sw := Stopwatch.new()
+						sw.kart = o
+						add_child(sw)
+		"beat_boost":
+			var bb := BeatBoost.new()
+			bb.system = self
+			bb.kart = k
+			add_child(bb)
+		"sonar_pulse":
+			_sonar(k)
+		"double_or_nothing":
+			var c := Coin.new()
+			c.system = self
+			c.kart = k
+			c.win = _rng.randf() < COIN_WIN
+			add_child(c)
+	item_used.emit(k, id)
+	if _log:
+		print("ITEM %6.2f %-12s %s" % [race.race_time, _id(k), id])
+
+
+static func _id(k: Kart) -> String:
+	return (k.get_meta("def") as CharacterDef).id if k.has_meta("def") else str(k.name)
+
+
+## Something bad is about to happen to `k`. Returns false if an Aero Bubble
+## took the hit instead (the bubble pops).
+func strike(k: Kart) -> bool:
+	if _bubbles.has(k):
+		var b: AeroBubble = _bubbles[k]
+		_bubbles.erase(k)
+		b.pop()
+		Sfx.at(k, "bubble_pop", 0.0, 1.0, true)
+		if _log:
+			print("BLOCK %6.2f %s" % [race.race_time, _id(k)])
+		return false
+	return true
+
+
+## Your item got someone: you get to crow about it.
+func _gloat(by: Kart, victim: Kart) -> void:
+	if by and by != victim and by.voice:
+		by.voice.say("attack")
+
+
+func _bubble_gone(k: Kart) -> void:
+	_bubbles.erase(k)
+
+
+func has_bubble(k: Kart) -> bool:
+	return _bubbles.has(k)
+
+
+func _shockwave(user: Kart) -> void:
+	for k in race.karts:
+		if k == user:
+			continue
+		var away := k.global_position - user.global_position
+		away.y = 0.0
+		var d := away.length()
+		if d < SHOCK_RADIUS and strike(k):
+			var strength := 1.0 - d / SHOCK_RADIUS * 0.5
+			k.push += away.normalized() * SHOCK_PUSH * strength * k.knock
+			k.speed *= 1.0 - SHOCK_SLOW * strength
+			if k.driver:
+				k.driver.express("shocked", 1.2)
+	var ring := ShockRing.new()
+	ring.radius = SHOCK_RADIUS
+	add_child(ring)
+	ring.global_position = user.global_position + Vector3.UP * 0.4
+
+
+## Distance along the track's centre line of the point nearest `p`.
+func track_offset(p: Vector3) -> float:
+	return race.track.curve.get_closest_offset(race.track.to_local(p))
+
+
+## How far right of the centre line `p` is, at track offset `off`.
+func lane_of(p: Vector3, off: float) -> float:
+	var t := race.track
+	var c := t.point_at(off)
+	return (t.to_local(p) - c).dot(t.point_at(off, 1.0) - c)
+
+
+## World position at track offset `off`, `lane` metres right of centre.
+func track_point(off: float, lane: float) -> Vector3:
+	return race.track.to_global(race.track.point_at(off, lane))
+
+
+## The kart one place ahead of `k` that's still racing (null if `k` leads).
+func kart_ahead(k: Kart) -> Kart:
+	var order := race.standings()
+	var i := order.find(k) - 1
+	while i >= 0:
+		if not order[i].finished:
+			return order[i]
+		i -= 1
+	return null
+
+
+## The leading kart still racing; if that's `k`, the one behind it.
+func leader(k: Kart) -> Kart:
+	for o in race.standings():
+		if not o.finished and o != k:
+			return o
+	return null
+
+
+## The Homing Bomb goes off: spins out and shoves everyone in reach.
+func _explode(bomb: Node3D) -> void:
+	var at := bomb.global_position
+	Sfx.at(bomb, "explosion")
+	for k in race.karts:
+		var away := k.global_position - at
+		away.y = 0.0
+		if away.length() < BOMB_RADIUS and strike(k):
+			k.spin_out(BOMB_SPIN)
+			_gloat(bomb.get("owner_kart") as Kart, k)
+			k.push += away.normalized() * BOMB_PUSH * k.knock
+			if k.driver:
+				k.driver.express("dizzy", BOMB_SPIN + 0.5)
+			if _log:
+				print("BOOM %6.2f %s" % [race.race_time, _id(k)])
+	var ring := ShockRing.new()
+	ring.radius = BOMB_RADIUS
+	ring.color = Color(1.0, 0.55, 0.1, 0.95)
+	add_child(ring)
+	ring.global_position = at + Vector3.UP * 0.3
+	var flash := Flash.new()
+	add_child(flash)
+	flash.global_position = at + Vector3.UP * 0.8
+
+
+## Sonar Pulse: a ping races up the track; everyone ahead (within reach) is
+## blinded for a while.
+func _sonar(user: Kart) -> void:
+	var mine: float = race.info[user].progress
+	for k in race.karts:
+		if k == user or k.finished:
+			continue
+		var ahead: float = race.info[k].progress - mine
+		if ahead > 0.0 and ahead < SONAR_REACH and strike(k):
+			k.blind_time = SONAR_TIME
+			Sfx.at(k, "blind", 0.0, 1.0, true)
+			if k.driver:
+				k.driver.express("shocked", 1.0)
+			var ring := ShockRing.new()
+			ring.radius = 5.0
+			ring.color = Color(0.35, 0.95, 1.0, 0.9)
+			add_child(ring)
+			ring.global_position = k.global_position + Vector3.UP * 0.5
+			if _log:
+				print("BLIND %6.2f %s" % [race.race_time, _id(k)])
+	var ping := ShockRing.new()
+	ping.radius = 16.0
+	ping.color = Color(0.35, 0.95, 1.0, 0.9)
+	add_child(ping)
+	ping.global_position = user.global_position + Vector3.UP * 0.5
+
+
+## Captain's Whistle let go: pull every rival inside `radius` toward `user`.
+func _whistle_pull(user: Kart, radius: float) -> void:
+	for k in race.karts:
+		if k == user:
+			continue
+		var to := user.global_position - k.global_position
+		to.y = 0.0
+		var d := to.length()
+		if d < radius and d > 0.5 and strike(k):
+			k.push += to.normalized() * WHISTLE_PULL * clampf(d / 6.0, 0.5, 1.2)
+			k.speed *= WHISTLE_SLOW
+			if k.driver:
+				k.driver.express("shocked", 1.0)
+			if _log:
+				print("PULL %6.2f %s" % [race.race_time, _id(k)])
+
+
+## A kart is hit by something that spins it out (`by`: whose item it was).
+func hit(k: Kart, seconds: float, by: Kart = null) -> void:
+	if not strike(k):
+		return
+	k.spin_out(seconds)
+	Sfx.at(k, "hit", 0.0, 1.0, true)
+	_gloat(by, k)
+	if _log:
+		print("HIT  %6.2f %s" % [race.race_time, _id(k)])
+	if k.driver:
+		k.driver.express("dizzy", seconds + 0.5)
+
+
+## The nearest box still out, ahead of `k` within `reach` metres (for CPUs).
+func box_ahead(k: Kart, reach: float) -> ItemBox:
+	var fwd := _flat_forward(k)
+	var best: ItemBox = null
+	var bd := reach
+	for b in boxes:
+		if b.taken:
+			continue
+		var to := b.global_position - k.global_position
+		to.y = 0.0
+		var along := to.dot(fwd)
+		if along < 3.0 or along > reach:
+			continue
+		if absf(to.dot(fwd.cross(Vector3.UP))) > along * 0.6:
+			continue  # too far off to the side to swing for
+		if along < bd:
+			bd = along
+			best = b
+	return best
+
+
+## Turns `n` about the vertical so its -Z (front) faces the camera.
+static func face_camera(n: Node3D) -> void:
+	var cam := n.get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var d := cam.global_position - n.global_position
+	if Vector2(d.x, d.z).length() > 0.01:
+		n.global_rotation.y = atan2(-d.x, -d.z)
+
+
+static func _flat_forward(k: Kart) -> Vector3:
+	var f := -k.global_basis.z
+	f.y = 0.0
+	return f.normalized()
+
+
+static func _flat_dist(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+# --- Spikeball ---------------------------------------------------------------------
+
+## Bingit's spikeball: rolls along at full speed, ricochets off the boards,
+## and spins out the first kart it touches. Can't hit whoever threw it until
+## it has bounced (or after a moment).
+class Spikeball extends Node3D:
+	var system: ItemSystem
+	var owner_kart: Kart
+	var velocity := Vector3.ZERO
+	var bounces := 0
+	var _age := 0.0
+	var _model: Node3D
+
+	func _ready() -> void:
+		_model = ItemModels.spikeball()
+		_model.scale = Vector3.ONE * 1.25
+		add_child(_model)
+
+	func _physics_process(delta: float) -> void:
+		_age += delta
+		# Roll the way it's going.
+		var axis := velocity.cross(Vector3.DOWN)
+		if axis.length() > 0.01:
+			_model.global_rotate(axis.normalized(), -velocity.length() * delta / 0.6)
+		var step := velocity * delta
+		# Bounce off walls (anything solid that isn't a kart).
+		var space := get_world_3d().direct_space_state
+		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + step + step.normalized() * 0.5)
+		var ex: Array[RID] = []
+		for k in system.race.karts:
+			ex.append(k.get_rid())
+		q.exclude = ex
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and absf((hit.normal as Vector3).y) < 0.6:
+			var n: Vector3 = hit.normal
+			n.y = 0.0
+			velocity = velocity.bounce(n.normalized())
+			bounces += 1
+			if bounces > SPIKE_BOUNCES:
+				queue_free()
+				return
+		else:
+			global_position += step
+		for k in system.race.karts:
+			if k == owner_kart and bounces == 0 and _age < 1.0:
+				continue
+			if k.spin_time > 0.0:
+				continue
+			if ItemSystem._flat_dist(k.global_position, global_position) < 1.5:
+				system.hit(k, SPIKE_SPIN, owner_kart)
+				queue_free()
+				return
+		if _age > 10.0:
+			queue_free()
+
+
+# --- Shockwave ring ----------------------------------------------------------------
+
+## The expanding ring a Shockwave leaves (just for show).
+class ShockRing extends Node3D:
+	var radius := 10.0
+	var color := Color(0.15, 0.5, 1.0, 0.95)
+	var _t := 0.0
+	var _mesh: MeshInstance3D
+	var _mat: StandardMaterial3D
+
+	func _ready() -> void:
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.72
+		torus.outer_radius = 1.0
+		torus.rings = 48
+		_mat = StandardMaterial3D.new()
+		_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mat.albedo_color = color
+		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mesh = MeshInstance3D.new()
+		_mesh.mesh = torus
+		_mesh.material_override = _mat
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_mesh)
+
+	func _process(delta: float) -> void:
+		_t += delta / 0.6
+		var r := lerpf(0.5, radius, ease(_t, 0.4))
+		_mesh.scale = Vector3(r, 2.5, r)
+		_mat.albedo_color.a = color.a * (1.0 - _t * _t)
+		if _t >= 1.0:
+			queue_free()
+
+
+# --- Aero Bubble (Project Echo) ---------------------------------------------------
+
+## A glossy Frutiger Aero glass bubble round the kart. Soaks up one hit, then
+## pops. Wears off on its own after a while (blinks first).
+class AeroBubble extends Node3D:
+	const SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back, depth_draw_never, blend_mix;
+uniform vec4 tint : source_color = vec4(0.2, 0.75, 1.0, 1.0);
+uniform float fade = 1.0;
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.4);
+	float shine = smoothstep(0.88, 0.96, dot(NORMAL, normalize(vec3(-0.35, 0.6, 0.72))));
+	float glow = smoothstep(0.55, 1.0, dot(NORMAL, normalize(vec3(0.2, -0.75, 0.6))));
+	vec3 edge = mix(tint.rgb, vec3(0.6, 0.95, 1.0), rim * 0.4);
+	ALBEDO = mix(mix(edge, vec3(0.55, 1.0, 0.8), glow * 0.5), vec3(1.0), shine);
+	ALPHA = clamp(0.12 + rim * 0.85 + shine * 0.9 + glow * 0.18, 0.0, 1.0) * fade;
+}
+"""
+	var kart: Kart
+	var system: ItemSystem
+	var life := BUBBLE_TIME
+	var _mat: ShaderMaterial
+	var _mesh: MeshInstance3D
+	var _t := 0.0
+	var _popping := false
+
+	func _ready() -> void:
+		var s := SphereMesh.new()
+		s.radius = 1.9
+		s.height = 3.4
+		s.radial_segments = 32
+		s.rings = 16
+		_mat = ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = SHADER
+		_mat.shader = sh
+		_mesh = MeshInstance3D.new()
+		_mesh.mesh = s
+		_mesh.material_override = _mat
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_mesh)
+		scale = Vector3.ONE * 0.2
+		create_tween().tween_property(self, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if not is_instance_valid(kart):
+			queue_free()
+			return
+		global_position = kart.global_position + Vector3.UP * 0.9
+		if _popping:
+			return
+		# A gentle wobble, like a real bubble.
+		_mesh.scale = Vector3(1.0 + sin(_t * 5.0) * 0.025, 1.0 + sin(_t * 5.0 + 1.6) * 0.025, 1.0 + sin(_t * 4.3) * 0.02)
+		life -= delta
+		var blink := life < 2.0 and fmod(_t, 0.25) < 0.12
+		_mat.set_shader_parameter("fade", 0.25 if blink else 1.0)
+		if life <= 0.0:
+			system._bubble_gone(kart)
+			pop()
+
+	func pop() -> void:
+		if _popping:
+			return
+		_popping = true
+		var tw := create_tween().set_parallel()
+		tw.tween_property(_mesh, "scale", Vector3.ONE * 1.35, 0.14)
+		tw.tween_method(func(v: float) -> void: _mat.set_shader_parameter("fade", v), 1.0, 0.0, 0.14)
+		tw.chain().tween_callback(queue_free)
+
+
+# --- Bag of Chips (Share Simulator) -----------------------------------------------
+
+## One chip from the trail, lying on the ice.
+## Drive over it and you skid. Crunches (gone) when it gets you.
+class Chip extends Node3D:
+	var system: ItemSystem
+	var owner_kart: Kart
+	var _age := 0.0
+
+	func _ready() -> void:
+		var c := ItemModels.chip()
+		c.rotation.y = randf() * TAU
+		c.scale = Vector3.ONE * 1.3
+		add_child(c)
+
+	func _physics_process(delta: float) -> void:
+		_age += delta
+		if _age > 15.0:
+			queue_free()
+			return
+		for k in system.race.karts:
+			if k == owner_kart and _age < 1.0:
+				continue
+			if k.skid_time > 0.0 or k.spin_time > 0.0:
+				continue
+			if ItemSystem._flat_dist(k.global_position, global_position) < 1.2:
+				if system.strike(k):
+					k.skid(CHIP_SKID)
+					Sfx.at(k, "chips_slip", 0.0, 1.0, true)
+					k.speed *= 0.85
+					if k.driver:
+						k.driver.express("shocked", 0.6)
+					if system._log:
+						print("SKID %6.2f %s" % [system.race.race_time, ItemSystem._id(k)])
+				queue_free()
+				return
+
+
+# --- Plant Bait (Project Seedling) ------------------------------------------------
+
+## it gets chomped by a snapping plant that bursts up out of the ice, and
+## is held for a moment.
+## pose: open, then shut) and held for a moment.
+class PlantBait extends Node3D:
+	var system: ItemSystem
+	var owner_kart: Kart
+	var _age := 0.0
+	var _lure: Node3D
+	var _snapper: Node3D
+	var _upper: Node3D
+	var _victim: Kart
+	var _chomp_t := 0.0
+	var _shut := false
+
+	func _ready() -> void:
+		_lure = ItemModels.lure()
+		add_child(_lure)
+		_lure.scale = Vector3.ONE * 0.1
+		create_tween().tween_property(_lure, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	func _physics_process(delta: float) -> void:
+		_age += delta
+		if _victim:
+			_chomp(delta)
+			return
+		# The lure bobs and turns, catching the eye.
+		var drop: Node3D = _lure.get_node("drop")
+		drop.position.y = 0.72 + sin(_age * 3.0) * 0.05
+		drop.rotation.y = _age * 1.5
+		if _age > 25.0:
+			queue_free()
+			return
+		if _age < 0.5:
+			return
+		for k in system.race.karts:
+			if k == owner_kart and _age < 1.5:
+				continue
+			if ItemSystem._flat_dist(k.global_position, global_position) < 1.6:
+				if system.strike(k):
+					_victim = k
+					k.hold(BAIT_HOLD)
+					Sfx.at(k, "chomp", 0.0, 1.0, true)
+					if k.driver:
+						k.driver.express("shocked", BAIT_HOLD)
+					if system._log:
+						print("CHOMP %6.2f %s" % [system.race.race_time, ItemSystem._id(k)])
+					# The snapper bursts up out of the ice round the kart, mouth wide...
+					_lure.queue_free()
+					global_position = k.global_position
+					_snapper = ItemModels.snapper()
+					_snapper.scale = Vector3(1.7, 0.05, 1.7)
+					add_child(_snapper)
+					_snapper.position.y = -0.4
+					ItemSystem.face_camera(_snapper)
+					_upper = _snapper.find_child("upper", true, false)
+					_upper.rotation.x = 1.1   # wide open
+					var tw := create_tween()
+					tw.tween_property(_snapper, "scale", Vector3.ONE * 1.7, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				else:
+					queue_free()
+				return
+
+	func _chomp(delta: float) -> void:
+		_chomp_t += delta
+		if _chomp_t > 0.18 and not _shut:
+			_shut = true   # ...CHOMP.
+			var tw := create_tween()
+			tw.tween_property(_upper, "rotation:x", 0.0, 0.07).set_ease(Tween.EASE_IN)
+			tw.tween_property(_snapper, "scale", Vector3(1.9, 1.5, 1.9), 0.06)
+			tw.tween_property(_snapper, "scale", Vector3.ONE * 1.7, 0.1)
+		# Chewing while it holds them, then it sinks back into the ice.
+		if _shut:
+			_upper.rotation.x = absf(sin(_chomp_t * 9.0)) * 0.15
+			_snapper.rotation.z = sin(_chomp_t * 16.0) * 0.05
+		if _chomp_t > BAIT_HOLD:
+			var tw := create_tween()
+			tw.tween_property(_snapper, "position:y", -3.0, 0.3).set_ease(Tween.EASE_IN)
+			tw.tween_callback(queue_free)
+			set_physics_process(false)
+
+
+# --- Double or Nothing (Tingot Clicker) ------------------------------------------
+
+## Tingot's coin, flipping over your head. Caught, it's
+## a huge boost; fumbled, it bounces away and you spin out.
+class Coin extends Node3D:
+	var system: ItemSystem
+	var kart: Kart
+	var win := true
+	var _t := 0.0
+	var _done := false
+	var _model: Node3D
+	var _fall_v := Vector3.ZERO
+
+	func _ready() -> void:
+		_model = ItemModels.coin()
+		_model.scale = Vector3.ONE * 0.75
+		add_child(_model)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if not is_instance_valid(kart):
+			queue_free()
+			return
+		if _done and not win:
+			# Dropped: it bounces off the kart and rolls away on the ice.
+			_fall_v.y -= 20.0 * delta
+			global_position += _fall_v * delta
+			_model.rotation.z += delta * 9.0
+			return
+		# Tossed up, flipping end over end, and caught.
+		var h := 1.9 + sin(clampf(_t / 0.8, 0.0, 1.0) * PI) * 0.7
+		global_position = kart.global_position + Vector3.UP * h
+		ItemSystem.face_camera(self)
+		if _t < 0.8:
+			_model.rotation.x = _t * 28.0
+			return
+		if not _done:
+			_done = true
+			_model.rotation = Vector3.ZERO
+			Sfx.at(kart, "coin_win" if win else "coin_lose", 0.0, 1.0, true)
+			if win:
+				kart.give_boost(COIN_BOOST)
+				if kart.driver:
+					kart.driver.express("happy", 2.0)
+				var tw := create_tween()
+				tw.tween_property(_model, "scale", Vector3.ONE * 1.3, 0.15).set_trans(Tween.TRANS_BACK)
+				tw.parallel().tween_property(_model, "rotation:y", TAU, 0.4)
+				tw.tween_property(_model, "scale", Vector3.ONE * 0.01, 0.2)
+				tw.tween_callback(queue_free)
+			else:
+				kart.spin_out(COIN_SPIN)
+				if kart.driver:
+					kart.driver.express("dizzy", COIN_SPIN + 0.5)
+				_fall_v = Vector3(randf_range(-3, 3), 4.0, randf_range(-3, 3))
+				var tw := create_tween()
+				tw.tween_interval(0.7)
+				tw.tween_property(_model, "scale", Vector3.ONE * 0.01, 0.25)
+				tw.tween_callback(queue_free)
+			if system._log:
+				print("COIN %6.2f %s %s" % [system.race.race_time, ItemSystem._id(kart), "WIN" if win else "LOSE"])
+
+
+# --- Homing (shared by Paper Plane, Homing Bomb, Sprout Swarm) -----------------------
+
+## Something that chases a kart by following the track (so it goes round
+## corners instead of into walls), drifting across to the target's lane, and
+## only heads straight for it once it's close.
+class Homer extends Node3D:
+	const DIRECT_AT := 7.0
+	var system: ItemSystem
+	var owner_kart: Kart
+	var target: Kart
+	var off := 0.0
+	var lane := 0.0
+	var speed := 36.0
+	var height := 1.2
+	var life := 12.0
+	var direct := false
+	var _fwd := Vector3.FORWARD
+
+	## Start just ahead of (or behind, if `ahead` < 0) the kart `from`.
+	func launch(from: Kart, ahead := 2.5) -> void:
+		var p := from.global_position
+		off = system.track_offset(p)
+		lane = clampf(system.lane_of(p, off), -6.0, 6.0)
+		off += ahead
+		global_position = system.track_point(off, lane) + Vector3.UP * height
+
+	## Moves one step. Returns true when it reaches its target.
+	func chase(delta: float) -> bool:
+		life -= delta
+		if target == null or not is_instance_valid(target) or target.finished:
+			target = null
+		var before := global_position
+		if target and not direct:
+			var tp := target.global_position
+			var gap := fposmod(system.track_offset(tp) - off, system.race.track.length())
+			var d := ItemSystem._flat_dist(tp, global_position)
+			if d < DIRECT_AT or (gap > system.race.track.length() * 0.5 and d < 20.0):
+				direct = true
+		if direct and target:
+			var aim := target.global_position + Vector3.UP * minf(height, 0.7)
+			var to := aim - global_position
+			if to.length() < 1.3:
+				return true
+			global_position += to.normalized() * minf(speed * 1.1 * delta, to.length())
+		else:
+			off += speed * delta
+			if target:
+				var tl := clampf(system.lane_of(target.global_position, off), -6.0, 6.0)
+				lane = move_toward(lane, tl, 9.0 * delta)
+			global_position = system.track_point(off, lane) + Vector3.UP * height
+		var mv := global_position - before
+		if mv.length() > 0.001:
+			_fwd = mv.normalized()
+		return false
+
+
+# --- Paper Plane (Project Hop) -----------------------------------------------------
+
+## A folded paper plane, Hop's black-line-and-white-paper look. Flutters up
+## the track to the kart one place ahead and spins it out.
+class PaperPlane extends Homer:
+	var _t := 0.0
+	var _body: Node3D
+
+	func _ready() -> void:
+		_body = Node3D.new()
+		_body.scale = Vector3.ONE * 1.5
+		add_child(_body)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		# Wings tilted up (so the chase camera sees their tops) and a keel.
+		var nose := Vector3(0, 0, -0.95)
+		var tip_l := Vector3(-0.75, 0.22, 0.55)
+		var tip_r := Vector3(0.75, 0.22, 0.55)
+		var tail := Vector3(0, 0.0, 0.55)
+		var keel := Vector3(0, -0.26, 0.5)
+		for tri: Array in [[nose, tip_l, tail], [nose, tail, tip_r], [nose, keel, tail]]:
+			st.add_vertex(tri[0]); st.add_vertex(tri[1]); st.add_vertex(tri[2])
+		st.generate_normals()
+		var paper := StandardMaterial3D.new()
+		paper.albedo_color = Color("fbf8ef")
+		paper.cull_mode = BaseMaterial3D.CULL_DISABLED
+		paper.roughness = 1.0
+		paper.emission_enabled = true
+		paper.emission = Color("fbf8ef") * 0.35
+		var mi := Toon.add(_body, st.commit(), paper)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Hop's black ink lines along every edge and the fold.
+		var ink := StandardMaterial3D.new()
+		ink.albedo_color = Color("161616")
+		ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for e: Array in [[nose, tip_l], [tip_l, tail], [nose, tip_r], [tip_r, tail], [nose, tail], [nose, keel], [keel, tail]]:
+			_line(e[0], e[1], ink)
+
+	func _line(a: Vector3, b: Vector3, m: Material) -> void:
+		var bx := BoxMesh.new()
+		bx.size = Vector3(0.05, 0.05, a.distance_to(b) + 0.04)
+		var mi := MeshInstance3D.new()
+		mi.mesh = bx
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_body.add_child(mi)
+		mi.transform = Transform3D.IDENTITY.looking_at(b - a, Vector3.UP if absf((b - a).normalized().y) < 0.95 else Vector3.RIGHT)
+		mi.position = (a + b) * 0.5
+
+	func _physics_process(delta: float) -> void:
+		_t += delta
+		if chase(delta):
+			system.hit(target, PLANE_SPIN, owner_kart)
+			queue_free()
+			return
+		if target == null and life < 9.0:
+			life = minf(life, 1.0)
+		if life <= 0.0:
+			queue_free()
+			return
+		# Face where it's going, with a paper flutter.
+		var look := Vector3(_fwd.x, _fwd.y * 0.5, _fwd.z)
+		if look.length() > 0.01:
+			look_at(global_position + look, Vector3.UP)
+		_body.rotation = Vector3(sin(_t * 7.0) * 0.12, 0.0, sin(_t * 5.0) * 0.35)
+		_body.position.y = sin(_t * 6.0) * 0.18
+
+
+# --- Homing Bomb (Bingit Hockey) ---------------------------------------------------
+
+## Bingit's homing bomb: flies high over everything to the
+## leader, dives, and blows up, catching anyone near them.
+class HomingBomb extends Homer:
+	var _model: Node3D
+	var _t := 0.0
+	var _dive := -1.0
+	var _drop_from := Vector3.ZERO
+
+	func _ready() -> void:
+		_model = ItemModels.homing_bomb()
+		_model.scale = Vector3.ONE * 1.3
+		add_child(_model)
+
+	func _physics_process(delta: float) -> void:
+		_t += delta
+		if _dive >= 0.0:
+			_dive += delta / 0.45
+			if target and is_instance_valid(target):
+				var aim := target.global_position + Vector3.UP * 0.5
+				global_position = _drop_from.lerp(aim, ease(minf(_dive, 1.0), 2.0))
+			if _dive >= 1.0:
+				system._explode(self)
+				queue_free()
+			return
+		chase(delta)
+		# Over the target: drop on it.
+		if target and ItemSystem._flat_dist(target.global_position, global_position) < 9.0:
+			_dive = 0.0
+			_drop_from = global_position
+		if life <= 0.0 or target == null:
+			system._explode(self)
+			queue_free()
+			return
+		# Nose along its path, wobbling like it can barely hold its course.
+		var look := Vector3(_fwd.x, 0.0, _fwd.z)
+		if look.length() > 0.01:
+			look_at(global_position + look, Vector3.UP)
+		_model.position.y = sin(_t * 9.0) * 0.12
+		_model.rotation = Vector3(sin(_t * 5.0) * 0.12, _t * 3.0, sin(_t * 7.0) * 0.1)
+
+
+# --- Sprout Swarm (Project Seedling) -----------------------------------------------
+
+## Seedling's sprouts, scurrying up the track on little feet. Each
+## grabs on to the kart ahead and slows it until it lets go.
+class Sprout extends Homer:
+	var slot := 0
+	var _model: Node3D
+	var _body: Node3D
+	var _feet: Array[Node3D] = []
+	var _t := 0.0
+	var _cling := -1.0
+
+	func _ready() -> void:
+		_model = ItemModels.sprout()
+		add_child(_model)
+		_body = _model.get_node("body")
+		_feet = [_model.get_node("foot_l"), _model.get_node("foot_r")]
+
+	## Little running steps (feet swap, body bobs).
+	func _step(rate: float) -> void:
+		for i in 2:
+			_feet[i].position.z = -0.03 + sin(_t * rate + PI * i) * 0.1
+			_feet[i].position.y = 0.05 + maxf(sin(_t * rate + PI * i), 0.0) * 0.06
+		_body.position.y = absf(sin(_t * rate)) * 0.06
+
+	func _physics_process(delta: float) -> void:
+		_t += delta
+		if _cling >= 0.0:
+			_cling += delta
+			if not is_instance_valid(target):
+				queue_free()
+				return
+			# Hanging on to the kart's side (or riding on the nose), kicking.
+			var fwd := ItemSystem._flat_forward(target)
+			var side := fwd.cross(Vector3.UP)
+			var spots := [side * 0.8 + Vector3.UP * 0.35, -side * 0.8 + Vector3.UP * 0.35, Vector3.UP * 0.55 + fwd * 1.0]
+			global_position = target.global_position + (spots[slot % 3] as Vector3)
+			look_at(global_position - (side if slot % 3 == 0 else (-side if slot % 3 == 1 else -fwd)), Vector3.UP)
+			_step(22.0)
+			_body.rotation.z = sin(_t * 14.0) * 0.25
+			if _cling > SPROUT_CLING or target.spin_time > 0.0 or target.hold_time > 0.0:
+				_fall()
+			return
+		if chase(delta):
+			if system.strike(target):
+				_cling = 0.0
+				target.slow_time = maxf(target.slow_time, SPROUT_CLING)
+				target.slow_mult = SPROUT_SLOW
+				if target.driver:
+					target.driver.express("shocked", 1.0)
+				if system._log:
+					print("CLING %6.2f %s" % [system.race.race_time, ItemSystem._id(target)])
+			else:
+				_fall()
+			return
+		if target == null and life < 9.0:
+			life = minf(life, 1.0)
+		if life <= 0.0:
+			queue_free()
+			return
+		# Face where it's running, little hops.
+		var look := Vector3(_fwd.x, 0.0, _fwd.z)
+		if look.length() > 0.01:
+			look_at(global_position + look, Vector3.UP)
+		_step(18.0)
+		_model.position.y = absf(sin(_t * 9.0)) * 0.2
+
+	func _fall() -> void:
+		set_physics_process(false)
+		var tw := create_tween()
+		tw.set_parallel()
+		tw.tween_property(self, "global_position", global_position + Vector3.UP * 1.2 + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)), 0.25)
+		tw.tween_property(_model, "rotation:z", PI * 2.0, 0.6)
+		tw.chain().tween_property(_model, "scale", Vector3.ONE * 0.01, 0.25)
+		tw.chain().tween_callback(queue_free)
+
+
+## A quick orange-and-yellow fireball puff (Homing Bomb).
+class Flash extends Node3D:
+	var _t := 0.0
+	var _balls: Array[MeshInstance3D] = []
+
+	func _ready() -> void:
+		for c: Color in [Color("ff8a1a"), Color("ffd23a"), Color("fff6d0")]:
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.albedo_color = c
+			var mi := MeshInstance3D.new()
+			mi.mesh = Toon.ball(1.0, 8, 16)
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			_balls.append(mi)
+
+	func _process(delta: float) -> void:
+		_t += delta / 0.5
+		for i in _balls.size():
+			var s := lerpf(0.5, 3.4 - i * 0.9, ease(minf(_t * (1.0 + i * 0.3), 1.0), 0.3))
+			_balls[i].scale = Vector3.ONE * s
+			(_balls[i].material_override as StandardMaterial3D).albedo_color.a = 1.0 - _t * _t
+		if _t >= 1.0:
+			queue_free()
+
+
+# --- Captain's Whistle (Project Seedling) ------------------------------------------
+
+## Hold the button: a ring grows round you (with the whistle over
+## your head). Let go: every rival inside is pulled toward you and slowed.
+class Whistle extends Node3D:
+	var system: ItemSystem
+	var kart: Kart
+	var radius := WHISTLE_MIN
+	var _t := 0.0
+	var _ring: MeshInstance3D
+	var _mat: StandardMaterial3D
+	var _card: Node3D
+	var _done := false
+
+	func _ready() -> void:
+		kart.item_active = "captains_whistle"
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.9
+		torus.outer_radius = 1.0
+		torus.rings = 64
+		_mat = StandardMaterial3D.new()
+		_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mat.albedo_color = Color(0.2, 0.6, 1.0, 0.85)
+		_ring = MeshInstance3D.new()
+		_ring.mesh = torus
+		_ring.material_override = _mat
+		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_ring)
+		_card = ItemModels.whistle()
+		add_child(_card)
+
+	func _physics_process(delta: float) -> void:
+		if not is_instance_valid(kart):
+			queue_free()
+			return
+		global_position = kart.global_position + Vector3.UP * 0.15
+		if _done:
+			return
+		_t += delta
+		radius = lerpf(WHISTLE_MIN, WHISTLE_MAX, ease(minf(_t / WHISTLE_GROW, 1.0), 0.6))
+		var full := _t >= WHISTLE_GROW
+		var pulse := 1.0 + sin(_t * (22.0 if full else 12.0)) * 0.025
+		_ring.scale = Vector3(radius * pulse, 3.0, radius * pulse)
+		_mat.albedo_color.a = 0.65 + 0.3 * absf(sin(_t * 6.0))
+		_card.position = Vector3(0, 2.2 + sin(_t * 18.0) * 0.06, 0)
+		_card.rotation.z = sin(_t * 30.0) * 0.12   # tooting
+		ItemSystem.face_camera(_card)
+		var let_go := not kart.use_item or _t >= WHISTLE_HOLD or kart.spin_time > 0.0 or kart.hold_time > 0.0
+		if let_go:
+			_blow()
+
+	func _blow() -> void:
+		_done = true
+		kart.item_active = ""
+		system._whistle_pull(kart, radius)
+		if system._log:
+			print("WHISTLE %6.2f %s r=%.1f" % [system.race.race_time, ItemSystem._id(kart), radius])
+		# The ring snaps in toward you.
+		_mat.albedo_color = Color(0.75, 0.95, 1.0, 0.95)
+		var tw := create_tween()
+		tw.set_parallel()
+		tw.tween_property(_ring, "scale", Vector3(0.6, 3.0, 0.6), 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+		tw.tween_property(_card, "scale", Vector3.ONE * 1.5, 0.12)
+		tw.chain().tween_property(_card, "scale", Vector3.ONE * 0.01, 0.2)
+		tw.chain().tween_callback(queue_free)
+
+
+# --- Slow-Mo Replay (Tingot Clicker) -----------------------------------------------
+
+## Tingot's stopwatch, ticking over a kart caught in slow motion.
+class Stopwatch extends Node3D:
+	var kart: Kart
+	var _model: Node3D
+	var _hand: Node3D
+	var _t := 0.0
+
+	func _ready() -> void:
+		_model = ItemModels.stopwatch()
+		_model.scale = Vector3.ONE * 0.85
+		add_child(_model)
+		_hand = _model.get_node("hand")
+
+	func _process(delta: float) -> void:
+		if not is_instance_valid(kart) or kart.slowmo_time <= 0.0:
+			queue_free()
+			return
+		_t += delta
+		global_position = kart.global_position + Vector3.UP * 2.5
+		ItemSystem.face_camera(self)
+		# Ticks in steps, like a clock hand (and blinks when nearly done).
+		_hand.rotation.z = -floorf(_t * 2.0) * 0.5
+		_model.visible = kart.slowmo_time > 0.8 or fmod(_t, 0.2) < 0.12
+
+
+# --- Beat Boost (Project Hop) ------------------------------------------------------
+
+## Hop's paper metronome ticks three beats over your head. Press the button
+## on a beat for a boost; keep the streak going and each one is bigger.
+class BeatBoost extends Node3D:
+	var system: ItemSystem
+	var kart: Kart
+	## Seconds since the first beat (beats land at 0, GAP, 2*GAP; starts negative).
+	var t := -BEAT_GAP
+	var streak := 0
+	## Per beat: 0 = still to come, 1 = hit, -1 = missed.
+	var results := [0, 0, 0]
+	var _was := true
+	var _card: Node3D
+
+	func _ready() -> void:
+		kart.item_active = "beat_boost"
+		_card = ItemModels.metronome()
+		add_child(_card)
+
+	## The beat nearest now, and how far off it we are (s).
+	func nearest() -> Array:
+		var i := clampi(roundi(t / BEAT_GAP), 0, 2)
+		return [i, t - i * BEAT_GAP]
+
+	func _physics_process(delta: float) -> void:
+		if not is_instance_valid(kart):
+			queue_free()
+			return
+		t += delta
+		global_position = kart.global_position + Vector3.UP * 2.0
+		ItemSystem.face_camera(_card)
+		# The metronome arm swings like a pendulum, ticking at each beat.
+		var swing := sin((t / BEAT_GAP) * PI + PI * 0.5)
+		(_card.get_node("arm") as Node3D).rotation.z = swing * 0.5
+		var pressed := kart.use_item and not _was
+		_was = kart.use_item
+		var n := nearest()
+		var i: int = n[0]
+		var off: float = n[1]
+		if pressed and results[i] == 0:
+			if absf(off) <= BEAT_WINDOW:
+				results[i] = 1
+				kart.give_boost(BEAT_BOOSTS[streak])
+				streak += 1
+				_card.scale = Vector3.ONE * 1.35
+				if kart.driver:
+					kart.driver.express("happy", 0.8)
+			else:
+				results[i] = -1
+				streak = 0
+			if system._log:
+				print("BEAT %6.2f %s %d %s off=%.2f" % [system.race.race_time, ItemSystem._id(kart), i, "HIT" if results[i] == 1 else "MISS", off])
+		# A beat that went by untouched is a miss.
+		for b in 3:
+			if results[b] == 0 and t > b * BEAT_GAP + BEAT_WINDOW:
+				results[b] = -1
+				streak = 0
+		_card.scale = _card.scale.move_toward(Vector3.ONE, delta * 3.0)
+		if t > 2.0 * BEAT_GAP + BEAT_WINDOW + 0.25:
+			kart.item_active = ""
+			queue_free()
+
+
+func beat_of(k: Kart) -> BeatBoost:
+	for c in get_children():
+		if c is BeatBoost and (c as BeatBoost).kart == k:
+			return c
+	return null
+
+
+func whistle_of(k: Kart) -> Whistle:
+	for c in get_children():
+		if c is Whistle and (c as Whistle).kart == k and not (c as Whistle)._done:
+			return c
+	return null

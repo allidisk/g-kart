@@ -1,0 +1,77 @@
+extends Node
+## Sets up the input actions in code so every control works on keyboard and
+## controller from the first run.
+##
+## Keyboard: W/Up accelerate, S/Down brake/reverse, A/D or Left/Right steer,
+##           Space or Shift hop/drift, E or Ctrl use item, Q look back, F1 swap driver.
+## Controller: A / RT accelerate, B / LT brake, left stick or D-pad steer,
+##             RB hop/drift, LB use item, X or Y look back, Back swap driver.
+##             Menus: A confirm, B back, D-pad or left stick to move.
+
+const DEADZONE := 0.2
+
+const KEYS := {
+	"accelerate": [KEY_W, KEY_UP],
+	"brake": [KEY_S, KEY_DOWN],
+	"steer_left": [KEY_A, KEY_LEFT],
+	"steer_right": [KEY_D, KEY_RIGHT],
+	"drift": [KEY_SPACE, KEY_SHIFT],
+	"use_item": [KEY_E, KEY_CTRL],
+	"look_back": [KEY_Q],
+	"swap_driver": [KEY_F1],
+	"reset_kart": [KEY_R],
+}
+
+const BUTTONS := {
+	"accelerate": [JOY_BUTTON_A],
+	"brake": [JOY_BUTTON_B],
+	"steer_left": [JOY_BUTTON_DPAD_LEFT],
+	"steer_right": [JOY_BUTTON_DPAD_RIGHT],
+	"drift": [JOY_BUTTON_RIGHT_SHOULDER],
+	"use_item": [JOY_BUTTON_LEFT_SHOULDER],
+	"look_back": [JOY_BUTTON_X, JOY_BUTTON_Y],
+	"swap_driver": [JOY_BUTTON_BACK],
+	"reset_kart": [JOY_BUTTON_START],
+}
+
+## Menus move with the ui_* actions only (A on a controller is also "accelerate",
+## so menus mustn't treat accelerate as "up"). WASD join the arrow keys there.
+const MENU_KEYS := {"ui_up": KEY_W, "ui_down": KEY_S, "ui_left": KEY_A, "ui_right": KEY_D}
+## Godot's own ui_accept / ui_cancel have no controller buttons: A confirms, B goes back.
+const MENU_BUTTONS := {"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B}
+
+## action -> [axis, direction]
+const AXES := {
+	"steer_left": [JOY_AXIS_LEFT_X, -1.0],
+	"steer_right": [JOY_AXIS_LEFT_X, 1.0],
+	"accelerate": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
+	"brake": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+}
+
+
+func _enter_tree() -> void:
+	for action: String in KEYS:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, DEADZONE)
+		for key: Key in KEYS[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = key
+			InputMap.action_add_event(action, ev)
+	for action: String in BUTTONS:
+		for button: JoyButton in BUTTONS[action]:
+			var ev := InputEventJoypadButton.new()
+			ev.button_index = button
+			InputMap.action_add_event(action, ev)
+	for action: String in AXES:
+		var ev := InputEventJoypadMotion.new()
+		ev.axis = AXES[action][0]
+		ev.axis_value = AXES[action][1]
+		InputMap.action_add_event(action, ev)
+	for action: String in MENU_KEYS:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = MENU_KEYS[action]
+		InputMap.action_add_event(action, ev)
+	for action: String in MENU_BUTTONS:
+		var jb := InputEventJoypadButton.new()
+		jb.button_index = MENU_BUTTONS[action]
+		InputMap.action_add_event(action, jb)

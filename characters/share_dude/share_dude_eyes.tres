@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/sketch_toon.gdshader" id="1"]
+[ext_resource type="Shader" path="res://shaders/sketch_outline.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="outline"]
+render_priority = 0
+shader = ExtResource("2")
+shader_parameter/outline_color = Color(0.141, 0.071, 0.31, 1)
+shader_parameter/outline_width = 1.0
+
+[resource]
+render_priority = 0
+next_pass = SubResource("outline")
+shader = ExtResource("1")
+shader_parameter/base_color = Color(1, 1, 1, 1)
+shader_parameter/shadow_color = Color(0.498, 0.89, 1, 1)
+shader_parameter/use_hatching = true

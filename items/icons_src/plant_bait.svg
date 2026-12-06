@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 64 64">
+  <!-- PLACEHOLDER icon "plant_bait" (scripts/dev/make_icons.gd). Replace with your own 64 x 64 art of the same name. -->
+  <defs><g id="fig"><path d="M32 56 L32 30" fill="none" stroke="#8a5a32" stroke-width="5" stroke-linecap="round"/><path d="M32 6 C42 16 48 22 46 30 C44 38 20 38 18 30 C16 22 22 16 32 6 Z" fill="#f2a92e"/><ellipse cx="26" cy="24" rx="3" ry="5" fill="#ffd67a" stroke="none"/></g></defs>
+  <use xlink:href="#fig" stroke="#fffdf6" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+  <use xlink:href="#fig" stroke="#2b2b2b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <use xlink:href="#fig"/>
+</svg>
