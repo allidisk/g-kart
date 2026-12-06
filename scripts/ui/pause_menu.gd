@@ -121,7 +121,7 @@ func _choose(i: int) -> void:
 			Sfx.ui("ui_back")
 			get_tree().paused = false
 			if race.online:
-				Online.leave()
+				Online.exit_online()
 			if race.grand_prix:
 				GrandPrix.finish()
 			get_tree().change_scene_to_file("res://scenes/menu.tscn")

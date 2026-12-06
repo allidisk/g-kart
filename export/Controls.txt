@@ -45,13 +45,18 @@ PLAYING ONLINE (test build)
   2. Keep all the files in this folder together (the .dll files and
      steam_appid.txt are needed).
   3. Host: Online > Host a race > Invite friends (opens the Steam overlay,
-     Shift+Tab). Join: start G-Kart FIRST, then accept the invite, or
-     right-click your friend in the Steam friends list > Join Game.
+     Shift+Tab). Join: start G-Kart and open Online FIRST, then accept the
+     invite, or right-click your friend in the Steam friends list > Join Game.
   4. The host presses Start, everyone votes for a track (or Random), and one
      vote is drawn. Esc / B leaves the lobby.
 
   Windows may warn the app is unrecognised: "More info" > "Run anyway".
   Graphics trouble? Use "G-Kart - Use if graphical issues".
-  Controller does nothing? Steam may be taking it: use
-  "G-Kart - Use if controller does nothing" (plays without Steam, so no
-  Steam online; LAN still works).
+
+CONTROLLER DOES NOTHING ONLINE?
+  G-Kart only starts Steam while you're in Online, so Grand Prix, VS Race and
+  Time Trial always use your controller directly. In Online, Steam applies
+  Spacewar's controller settings (adding a toggle to a non-Steam shortcut of
+  G-Kart doesn't change them). To use your controller directly online too:
+  Steam Library > Spacewar > Properties > Controller > "Disable Steam Input",
+  then restart G-Kart.

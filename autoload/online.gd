@@ -76,8 +76,9 @@ var _pending_steam := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if SteamService.available and SteamService.persona != "":
-		my_name = SteamService.persona.substr(0, 20)
+	# Your Steam name, once Steam is started (opening Online).
+	_use_steam_name()
+	SteamService.started.connect(_use_steam_name)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_host)
@@ -165,6 +166,7 @@ func local_id() -> int:
 
 ## Host: a Steam lobby when Steam is running, else on the local network.
 func host() -> void:
+	SteamService.start()
 	if SteamService.available:
 		host_steam()
 	else:
@@ -532,3 +534,22 @@ func set_track(id: String) -> void:
 	if mode == Mode.HOST:
 		send(0, &"track", id)
 		players_changed.emit()
+
+
+func _use_steam_name() -> void:
+	if my_name == "Player" and SteamService.available and SteamService.persona != "":
+		my_name = SteamService.persona.substr(0, 20)
+
+
+## Leave and go back to offline play: Steam is shut down too (see SteamService.stop).
+func exit_online() -> void:
+	leave()
+	SteamService.stop()
+
+
+## Quitting: close the connection before the engine tears down (a peer
+## still open at exit can crash it on the way out).
+func _exit_tree() -> void:
+	if is_online():
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()

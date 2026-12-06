@@ -34,8 +34,31 @@ var launch_lobby := 0
 var _steam: Object = null
 
 
+## Steam is only started when it's needed (start(): opening Online, or being
+## launched from an invite), never for Grand Prix / VS / Time Trial. While
+## the game is App 480, starting Steam makes Steam apply Spacewar's
+## controller settings (Steam Input's virtual pad) to the whole game - so
+## offline play stays clear of it and your own controller just works.
+signal started
+
+var _tried := false
+var _hooked := false   # (Steam's signals are connected once, even if it's restarted)
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Launched by accepting an invite while the game was closed: Steam passes
+	# "+connect_lobby <id>", and we need Steam straight away.
+	launch_lobby = _lobby_from(" ".join(OS.get_cmdline_args()))
+	if launch_lobby != 0:
+		start()
+
+
+## Start Steam (once; safe to call again). `available` says if it worked.
+func start() -> void:
+	if _tried:
+		return
+	_tried = true
 	# Headless runs (tests, recordings) never touch Steam.
 	if "--no-steam" in OS.get_cmdline_user_args() or DisplayServer.get_name() == "headless" \
 			or not Engine.has_singleton("Steam"):
@@ -50,8 +73,13 @@ func _ready() -> void:
 		_steam = null
 		return
 	available = true
+	print("[steam] started (App %d)" % APP_ID)
 	steam_id = _steam.getSteamID()
 	persona = _steam.getPersonaName()
+	if _hooked:
+		started.emit()
+		return
+	_hooked = true
 	_steam.lobby_created.connect(_on_lobby_created)
 	_steam.lobby_joined.connect(_on_lobby_joined)
 	_steam.join_requested.connect(func(lobby: int, _friend: int) -> void: join_requested.emit(lobby))
@@ -60,9 +88,8 @@ func _ready() -> void:
 		var lobby := _lobby_from(connect)
 		if lobby != 0:
 			join_requested.emit(lobby))
-	# Launched by accepting an invite while the game wasn't running.
-	launch_lobby = _lobby_from(" ".join(OS.get_cmdline_args()) + " " + str(_steam.getLaunchCommandLine()))
-	_steam.setRichPresence("status", "In the menus")
+	_steam.setRichPresence("status", "Online")
+	started.emit()
 
 
 # --- Lobbies ---------------------------------------------------------------------------
@@ -156,3 +183,16 @@ static func _lobby_from(text: String) -> int:
 		if parts[i] == "+connect_lobby":
 			return parts[i + 1].to_int()
 	return 0
+
+
+## Shut Steam down again (leaving Online), so it stops treating the game as
+## Spacewar and lets go of the controller. start() brings it back.
+func stop() -> void:
+	if not available:
+		_tried = false
+		return
+	leave_lobby()
+	_steam.steamShutdown()
+	print("[steam] shut down")
+	available = false
+	_tried = false

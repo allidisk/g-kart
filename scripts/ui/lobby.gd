@@ -33,6 +33,7 @@ var _revealed := false
 
 func _ready() -> void:
 	GameSettings.mode = "online"
+	SteamService.start()   # (only now: offline play never touches Steam)
 	if GameSettings.driver == "":
 		GameSettings.driver = Roster.all()[0].id
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -432,6 +433,7 @@ func _choose_id(id: String) -> void:
 			GameSettings.mode = "online"
 		"back":
 			Sfx.ui("ui_back")
+			Online.exit_online()
 			GameSettings.mode = "vs"
 			get_tree().change_scene_to_file(MENU)
 			return

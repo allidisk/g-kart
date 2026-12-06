@@ -10,6 +10,9 @@ extends Node
 ##             Menus: A confirm, B back, D-pad or left stick to move.
 
 const DEADZONE := 0.2
+## Controller bindings use device -1 ("any controller"): a new InputEvent is
+## device 0, which only matches the first pad, and with Steam running, Steam
+## Input adds its own virtual pad, so yours may not be pad 0.
 
 const KEYS := {
 	"accelerate": [KEY_W, KEY_UP],
@@ -63,11 +66,13 @@ func _enter_tree() -> void:
 		for button: JoyButton in BUTTONS[action]:
 			var ev := InputEventJoypadButton.new()
 			ev.button_index = button
+			ev.device = -1   # (any controller: see the note at the top)
 			InputMap.action_add_event(action, ev)
 	for action: String in AXES:
 		var ev := InputEventJoypadMotion.new()
 		ev.axis = AXES[action][0]
 		ev.axis_value = AXES[action][1]
+		ev.device = -1
 		InputMap.action_add_event(action, ev)
 	for action: String in MENU_KEYS:
 		var ev := InputEventKey.new()
@@ -76,4 +81,23 @@ func _enter_tree() -> void:
 	for action: String in MENU_BUTTONS:
 		var jb := InputEventJoypadButton.new()
 		jb.button_index = MENU_BUTTONS[action]
+		jb.device = -1
 		InputMap.action_add_event(action, jb)
+
+
+## In the log, for "my controller does nothing" reports: which pads the game
+## can see (Steam's virtual pad shows up as "Steam Virtual Gamepad").
+func _ready() -> void:
+	for d in Input.get_connected_joypads():
+		print("[input] controller %d: %s" % [d, Input.get_joy_name(d)])
+	Input.joy_connection_changed.connect(_on_joy_connection)
+
+
+func _exit_tree() -> void:
+	# (Pads "unplug" as the engine shuts down: don't be called after we're gone.)
+	if Input.joy_connection_changed.is_connected(_on_joy_connection):
+		Input.joy_connection_changed.disconnect(_on_joy_connection)
+
+
+func _on_joy_connection(d: int, connected: bool) -> void:
+	print("[input] controller %d %s: %s" % [d, "connected" if connected else "unplugged", Input.get_joy_name(d)])

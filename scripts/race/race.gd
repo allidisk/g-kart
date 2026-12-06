@@ -269,7 +269,7 @@ func _process(_delta: float) -> void:
 			Online.back_to_lobby()
 		elif Input.is_action_just_pressed("ui_cancel"):
 			Sfx.ui("ui_back")
-			Online.leave()
+			Online.exit_online()
 			get_tree().change_scene_to_file("res://scenes/menu.tscn")
 		return
 	if Input.is_action_just_pressed("ui_accept"):
