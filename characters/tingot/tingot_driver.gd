@@ -5,7 +5,8 @@ extends BingitSkater
 ## a black bow tie, white gloves, a pointer he can make appear in his hand
 ## (stick with an arrow tip; shown when he clicks and in his victory pose), and
 ## dark red legs. He can fly: driving, he sits normally; his victory pose
-## is floating up off the seat, cross-legged, pointer held high.
+## is making his pointer appear, flipping it, poofing it away, then floating
+## up off the seat, cross-legged, looking down his nose at everyone.
 ## Same squishy cartoon springs as the Bingit cast, plus arms on the wheel.
 
 const PINK := Color("e8a4cc")
@@ -36,6 +37,9 @@ const MOUTH_FOR := {"neutral": "smirk", "determined": "smirk", "smug": "smug", "
 func _init() -> void:
 	color = JACKET
 	height = 1.0
+	cheer_time = 1.9
+	cheer_gap = -1.0   # (once: then he stays up in his flying pose)
+	trick_time = 1.0
 	outline = 4.0
 	roundness = 2.6
 	rings = [
@@ -197,16 +201,24 @@ func _radii(n: int, a: float, b: float) -> Array:
 
 func drive(state: Dictionary, delta: float) -> void:
 	# Floating in victory, he's as smug as can be (beats the finisher's "happy").
-	if _float > 0.3:
+	# (His routine floats him up early, so the pose uses whichever is up.)
+	var pose := maxf(_float, _cheer_fly())
+	if pose > 0.3:
 		forced_expression = "smug"
 		_forced_smug = true
 	elif _forced_smug:
 		forced_expression = ""
 		_forced_smug = false
 	super.drive(state, delta)
+	# Victory pose: once he's finished he floats up off the seat, legs
+	# crossed, bobbing. (He can fly; he just shows off.)
+	# (He floats up partway through his pointer routine, and stays up.)
+	var fly_up: bool = state.get("finished", false) and (cheer < 0.0 or cheer >= FLY.x)
+	_float = move_toward(_float, 1.0 if fly_up else 0.0, delta * 1.2)
+	pose = maxf(_float, _cheer_fly())
 	# While lounging back, tip his head forward at the neck so he looks down
 	# his nose at everyone (every head rider pivots together, face intact).
-	var nod := ease(_float, -2.0) * 0.38
+	var nod := ease(pose, -2.0) * 0.38
 	if nod > 0.0:
 		var neck := Vector3(0, NECK_Y * height, 0)
 		var tip := Basis(Vector3.RIGHT, -nod)
@@ -218,34 +230,33 @@ func drive(state: Dictionary, delta: float) -> void:
 	# Extra smug: eyes looking down his nose at you...
 	if nod > 0.0:
 		for p in _pupils:
-			p.rotation.x = -0.45 * _float
+			p.rotation.x = -0.45 * pose
 	# ...brows brought forward out of his tipped-back cloud, one cocked up.
-	if _float > 0.3:
+	if pose > 0.3:
 		for b: Array in brows:
 			var n: Node3D = b[0]
-			n.position.y += 0.05 * _float   # up, clear of the eyes (they sit above them, never across)
-			n.position.z -= 0.06 * _float
+			n.position.y += 0.05 * pose   # up, clear of the eyes (they sit above them, never across)
+			n.position.z -= 0.06 * pose
 			if float(b[1]) < 0.0:
-				n.position.y += 0.035 * _float
-				n.rotation.z -= 0.3 * _float
+				n.position.y += 0.035 * pose
+				n.rotation.z -= 0.3 * pose
 	for e: String in state.events:
 		if e == "boost":
 			_click = 0.55
 	_click = maxf(_click - delta, 0.0)
 
-	# Victory pose: once he's finished he floats up off the seat, legs
-	# crossed, bobbing, pointer held high. (He can fly; he just shows off.)
-	_float = move_toward(_float, 1.0 if state.get("finished", false) else 0.0, delta * 1.2)
 	# His pointer pops into his hand when he clicks (boosts) and for the
-	# victory pose, and pops away again otherwise.
-	_set_pointer(_click > 0.0 or _float > 0.5)
-	var up := ease(_float, -2.0)
+	# victory pose, and pops away again otherwise. (His cheer works it by hand.)
+	var twirling := _cheer_pointer()
+	if not twirling:
+		_set_pointer(_click > 0.0)
+	var up := ease(pose, -2.0)
 	_root.position.y = -0.08 + up * (0.6 + sin(t * 2.2) * 0.05)
 	# Lounging back in mid-air like it's an armchair (top tips toward +Z, behind).
 	_root.rotation.x = up * (0.62 + sin(t * 1.3) * 0.04)
-	_legs.visible = _float < 0.5
+	_legs.visible = pose < 0.5
 	_cross.visible = not _legs.visible
-	if _float > 0.5:
+	if pose > 0.5:
 		for i in 2:
 			var side := -1.0 if i == 0 else 1.0
 			var sh := _shoulders[i].global_position
@@ -258,7 +269,8 @@ func drive(state: Dictionary, delta: float) -> void:
 		return
 
 	# Hands on the wheel; the right hand pops up to click his pointer on a
-	# boost; both fly up when spun out.
+	# boost (or to twirl it in his cheer); both fly up when spun out.
+	var bow := _bowing()
 	var grips := [] if kart_body == null else [kart_body.wheel_grip_l.global_position, kart_body.wheel_grip_r.global_position]
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
@@ -266,9 +278,107 @@ func drive(state: Dictionary, delta: float) -> void:
 		var target: Vector3 = grips[i] if not grips.is_empty() else global_transform * Vector3(side * 0.18, 0.25, -0.45)
 		if state.spinning:
 			target = sh + global_basis * Vector3(side * 0.25, 0.4 + sin(t * 18.0 + i) * 0.08, 0.0)
+		elif bow > 0.0:   # (trick: one hand sweeps in to his waistcoat, the other out behind)
+			var sweep := smoothstep(TURN.x, BOW.x, trick)
+			var pose_at := Vector3(-0.12, -0.18, -0.24).lerp(Vector3(0.36, 0.2, -0.12), 1.0 - sweep) if side > 0.0 else Vector3(-0.34, 0.06, 0.18)
+			target = target.lerp(sh + global_basis * pose_at, bow)
+		elif side > 0.0 and twirling:   # (out to the side, clear of his cloud)
+			target = sh + global_basis * Vector3(0.34, 0.26, -0.12)
 		elif side > 0.0 and _click > 0.0:
 			target = sh + global_basis * Vector3(0.12, 0.42, -0.15)
 		_arms[i].reach(sh, target, global_basis * Vector3(side, -0.6, 0.35))
+
+
+# --- Cheer: pointer flip, poof, then up into his flying pose ------------------------
+
+## Cheer timeline (share of cheer_time): the pointer pops into his raised
+## hand, he tosses it into a double flip and catches it, it vanishes in a
+## puff of smoke, then he floats up cross-legged (and stays up: see drive).
+const POINTER_IN := 0.08
+const FLIP := Vector2(0.1, 0.34)
+const POOF_AT := 0.4
+const FLY := Vector2(0.42, 0.62)   # rise starts, fully up (then he stays up)
+
+var _poofed := false
+var _twirled := false
+
+
+func _on_cheer() -> void:
+	super._on_cheer()
+	_poofed = false
+	if _pointer_tween:
+		_pointer_tween.kill()
+
+
+## No spin: the cheer is all hands and floating.
+func _cheer_motion(_p: float) -> Transform3D:
+	return Transform3D.IDENTITY
+
+
+func _cheer_fly() -> float:
+	if cheer < 0.0:
+		return 0.0
+	return smoothstep(FLY.x, FLY.y, cheer)
+
+
+## Works the pointer by hand during the cheer. True while it's his to hold.
+func _cheer_pointer() -> bool:
+	if cheer < 0.0 or cheer > POOF_AT + 0.06:
+		if _twirled:   # (cheer over: back to normal, hidden)
+			_twirled = false
+			_pointer.rotation.x = 0.0
+			_pointer.position = Vector3(0, 0.0, -0.05)
+			if _click <= 0.0:
+				_pointer.visible = false
+				_pointer.scale = Vector3.ONE * 0.001
+				_pointer_shown = false
+		return false
+	_pointer.visible = true
+	_pointer_shown = true
+	_twirled = true
+	var grow := clampf(cheer / POINTER_IN, 0.0, 1.0)
+	var s := 1.0 + sin(grow * PI) * 0.35   # springy pop in
+	if cheer > POOF_AT:
+		s = maxf(1.0 - (cheer - POOF_AT) / 0.03, 0.001)
+	else:
+		s *= grow
+	_pointer.scale = Vector3.ONE * maxf(s * 1.8, 0.001)
+	# Tossed up out of his glove, end over end twice, caught again.
+	var f := clampf((cheer - FLIP.x) / (FLIP.y - FLIP.x), 0.0, 1.0)
+	_pointer.rotation.x = -TAU * 2.0 * smoothstep(0.0, 1.0, f)
+	_pointer.position = Vector3(0, sin(f * PI) * 0.22, -0.05)
+	if cheer >= POOF_AT and not _poofed:
+		_poofed = true
+		_poof(_pointer.global_position)
+	return true
+
+
+## A little cartoon puff of smoke where the pointer was.
+func _poof(at: Vector3) -> void:
+	var puff := Node3D.new()
+	add_child(puff)
+	puff.global_position = at
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.97, 1.0)
+	var tw := puff.create_tween().set_parallel(true)
+	for i in 7:
+		var a := TAU * i / 7.0
+		var mi := MeshInstance3D.new()
+		var b := SphereMesh.new()
+		b.radius = 0.05
+		b.height = 0.1
+		mi.mesh = b
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.scale = Vector3.ONE * 0.3
+		puff.add_child(mi)
+		var dir := Vector3(cos(a), sin(a), 0.0) * 0.13
+		tw.tween_property(mi, "position", dir, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(mi, "scale", Vector3.ONE * 1.1, 0.12).set_ease(Tween.EASE_OUT)
+		tw.tween_property(mi, "scale", Vector3.ONE * 0.01, 0.16).set_delay(0.14).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(puff.queue_free)
+	Sfx.at(self, "cheer_poof")
 
 
 ## A point on the front of his cloud face (cloud space).
@@ -322,3 +432,31 @@ func _on_expression(expr: String) -> void:
 	var want: String = MOUTH_FOR.get(expr, "smirk")
 	for shape: String in _mouths:
 		(_mouths[shape] as Node3D).visible = shape == want
+
+
+# --- Trick: the showman's bow ----------------------------------------------------------
+
+## The host takes a bow: he turns round to his audience (the camera), sweeps
+## one gloved hand in to his waistcoat with the other out behind him, bows
+## low from the waist, comes back up and turns to the road again.
+## Timeline (share of trick_time): turned round by, bowed low by, rises from, turns back from.
+const TURN := Vector2(0.2, 0.8)
+const BOW := Vector2(0.38, 0.62)
+
+
+func _on_trick() -> void:
+	express("happy", trick_time)
+
+
+## 0..1: how much of the trick's pose he's in (round and bowing).
+func _bowing() -> float:
+	if trick < 0.0:
+		return 0.0
+	return smoothstep(0.0, TURN.x, trick) * (1.0 - smoothstep(TURN.y, 1.0, trick))
+
+
+func _trick_motion(p: float) -> Transform3D:
+	var yaw := PI * smoothstep(0.0, TURN.x, p) + PI * smoothstep(TURN.y, 1.0, p)
+	var low := smoothstep(TURN.x, BOW.x, p) * (1.0 - smoothstep(BOW.y, TURN.y, p))
+	# (Bows forward from the hips: forward is -Z, so the top tips toward -Z.)
+	return spin_about(Vector3(0, 0.05, 0), Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.85 * low))

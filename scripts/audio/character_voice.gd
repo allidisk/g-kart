@@ -7,7 +7,7 @@ extends Node3D
 ## so twelve karts don't all talk at once. The player's voice always plays.
 
 ## Babble phrases: [seconds in, vowel, pitch]. The character's own vowel clips
-## are played in these little tunes: "hey!", "ah-ah!", "ha-ha-ha", a happy run up, a sad slide down.
+## are played in these little tunes: "hey!", "ah-ah!", "ha-ha-ha", a happy run up, a sad slide down, "yeah!".
 const PHRASES := {
 	"hello": [[0.0, "e", 1.05], [0.09, "i", 1.2]],
 	"select": [[0.0, "e", 1.0], [0.09, "a", 1.1], [0.2, "i", 1.28]],
@@ -17,11 +17,12 @@ const PHRASES := {
 	"boost": [[0.0, "u", 1.0], [0.1, "o", 1.32]],
 	"win": [[0.0, "e", 1.0], [0.08, "a", 1.1], [0.16, "i", 1.2], [0.26, "a", 1.3], [0.34, "o", 1.42], [0.46, "i", 1.58]],
 	"lose": [[0.0, "o", 0.95], [0.16, "u", 0.85], [0.34, "u", 0.72]],
+	"yeah": [[0.0, "e", 1.12], [0.09, "a", 1.34]],
 }
 ## Seconds before the same event can play again.
-const COOLDOWN := {"hello": 0.2, "select": 0.5, "hit": 1.0, "bump": 2.5, "attack": 1.5, "boost": 2.0, "win": 5.0, "lose": 5.0}
+const COOLDOWN := {"hello": 0.2, "select": 0.5, "hit": 1.0, "bump": 2.5, "attack": 1.5, "boost": 2.0, "win": 5.0, "lose": 5.0, "yeah": 1.0}
 ## The frequent ones, which CPU karts are rationed on (hits, attacks and finishes always play).
-const CHATTER := ["hello", "bump", "boost"]
+const CHATTER := ["hello", "bump", "boost", "yeah"]
 ## CPU voices: at most this many starts in any one second, across all karts.
 const CPU_PER_SECOND := 3
 ## Positional falloff (metres).
@@ -60,6 +61,7 @@ func _ready() -> void:
 			p3.max_distance = MAX_DISTANCE
 			p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 			p = p3
+		p.set("bus", Settings.VOICE_BUS)
 		add_child(p)
 		_players.append(p)
 

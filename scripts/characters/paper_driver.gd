@@ -28,6 +28,10 @@ var seat_pose := {
 
 var rig: PaperRig
 var _arm_bases := {}   # arm -> Basis of its built rest (for aiming)
+## Extra whole-doll turn (degrees) a victory pose adds to the body language.
+var cheer_body := Vector3.ZERO
+## How far round (degrees) the doll twirls flat for a ramp trick.
+var trick_twirl := 360.0
 var _lean := 0.0
 var _drift := 0.0
 var _boost := 0.0
@@ -110,7 +114,7 @@ func drive(state: Dictionary, delta: float) -> void:
 
 	# Whole doll: lean (roll) into turns, look into them, sink in drifts.
 	# (The rig is turned around, so its +X is the kart's left.)
-	rig.body_offset = Vector3(_drift * 10.0 - _boost * 8.0, -_lean * 24.0, _lean * 14.0)
+	rig.body_offset = Vector3(_drift * 10.0 - _boost * 8.0, -_lean * 24.0, _lean * 14.0) + cheer_body
 	rig.energy = 0.55 + _boost * 0.6 + _drift * 0.2
 
 	# Spin-out: the paper spins around in its seat.
@@ -119,7 +123,8 @@ func drive(state: Dictionary, delta: float) -> void:
 		_spin += delta * 900.0 * clampf(_spin_left * 1.5, 0.15, 1.0)
 	else:
 		_spin = lerpf(_spin, roundf(_spin / 360.0) * 360.0, minf(delta * 10.0, 1.0))
-	rig.spin_deg = _spin
+	# Ramp trick: a flat paper twirl, once round (unless a character has its own).
+	rig.spin_deg = _spin + (trick_twirl * ease_cheer(trick) if trick >= 0.0 else 0.0)
 
 	_seat(state)
 
@@ -155,6 +160,9 @@ func _seat(state: Dictionary) -> void:
 		# "arm_l" is the arm on the left of the art, i.e. the doll's right hand.
 		# Turned around to face -Z, that's the kart's right (+X) grip.
 		var target: Vector3 = grips[1 - i] if not grips.is_empty() else global_transform * Vector3(0.18 if i == 0 else -0.18, 0.2, -0.45)
+		var own: Variant = _arm_target(i)   # (a victory pose can take the hands off the wheel)
+		if own != null:
+			target = own
 		var local := torso_node.global_transform.affine_inverse() * target
 		var reach := local - p.position
 		dir = reach.normalized()
@@ -171,3 +179,32 @@ func _seat(state: Dictionary) -> void:
 		var bend := 18.0 if arm == "arm_l" else -18.0
 		rig.rest[arm] = {"rot": b.get_euler() * 180.0 / PI, "bcw": Vector3(bend, 10.0, 10.0),
 			"scl": Vector3(-stretch * 0.3, stretch, 0.0)}
+
+
+## Where a hand should go instead of the wheel (world space), or null for the
+## wheel. "arm_l" (i = 0) is the doll's right hand, on the kart's right.
+func _arm_target(_i: int) -> Variant:
+	return null
+
+
+## Paper dolls do their own victory poses (see Hop, Binn, Captain) and
+## tricks (a flat twirl, in drive); no whole-driver spin.
+func _cheer_motion(_p: float) -> Transform3D:
+	return Transform3D.IDENTITY
+
+
+func _trick_motion(_p: float) -> Transform3D:
+	return Transform3D.IDENTITY
+
+
+## A sound from this driver for everyone near (3D, on the Voices bus).
+func play_here(stream: AudioStream, db := 0.0) -> void:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream
+	p.bus = Settings.VOICE_BUS
+	p.volume_db = db
+	p.unit_size = 6.0
+	p.max_distance = 60.0
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)

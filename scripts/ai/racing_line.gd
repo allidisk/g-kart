@@ -67,6 +67,31 @@ func _measure_road(margin: float) -> void:
 		wall_hi[i] = right
 		lo[i] = minf(-left + margin, 0.0)
 		hi[i] = maxf(right - margin, 0.0)
+	# On the inside of a tight bend, stay well inside its radius: an offset
+	# line past the centre of the turn folds back on itself (a loop the CPUs
+	# would brake to walking pace for).
+	var bendk: PackedFloat32Array = []
+	bendk.resize(count)
+	for i in count:
+		var a := track.points[(i - 2 + count) % count]
+		var b := track.points[i]
+		var c := track.points[(i + 2) % count]
+		var d1 := Vector3(b.x - a.x, 0, b.z - a.z)
+		var d2 := Vector3(c.x - b.x, 0, c.z - b.z)
+		bendk[i] = d1.signed_angle_to(d2, Vector3.UP) / maxf((d1.length() + d2.length()) * 0.5, 0.01)   # + = left
+	for i in count:
+		var k := 0.0
+		for j in range(-4, 5):
+			var kj := bendk[(i + j + count) % count]
+			if absf(kj) > absf(k):
+				k = kj
+		if absf(k) < 1e-4:
+			continue
+		var room := 0.7 / absf(k)
+		if k > 0.0:
+			lo[i] = minf(maxf(lo[i], -room), 0.0)   # left turn: inside is left
+		else:
+			hi[i] = maxf(minf(hi[i], room), 0.0)
 
 
 ## How far the point at lateral `lat` is from the nearer wall at sample i.
@@ -179,3 +204,13 @@ func bend(i: int, from: float, to: float) -> float:
 ## Sideways position of a world point relative to the centre line at sample i (+ = right).
 func lateral(i: int, pos: Vector3) -> float:
 	return (track.to_local(pos) - track.points[i]).dot(track.rights[i])
+
+
+## |Curvature| averaged over sample i and `half` samples either side (about
+## 10 m): what a kart really has to turn through there. A line that wiggles
+## from side to side between samples cancels out; a real corner doesn't.
+func curv_avg(i: int, half := 3) -> float:
+	var sum := 0.0
+	for k in range(-half, half + 1):
+		sum += curvature[idx(i + k)]
+	return absf(sum) / (2 * half + 1)

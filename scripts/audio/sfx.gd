@@ -17,6 +17,18 @@ const SOUNDS := {
 	"hop": [[K + "interface/drop_001.ogg", K + "interface/drop_002.ogg"], -9.0, 0.08],
 	"land": [[K + "impact/impactSoft_medium_000.ogg", K + "impact/impactSoft_medium_001.ogg", K + "impact/impactSoft_medium_002.ogg"], -10.0, 0.08],
 	"tier_up": [[K + "digital/pepSound1.ogg"], -8.0, 0.0],
+	"trick": [[K + "digital/phaseJump1.ogg", K + "digital/phaseJump3.ogg"], -7.0, 0.04],
+	# Drivers' own victory-pose sounds.
+	"cheer_stick": [["voices/bingit/stickSwing.ogg"], 2.0, 0.05],
+	"cheer_whistle": [["voices/captain/whistle.ogg"], -3.0, 0.03],
+	"cheer_sprout": [["voices/captain/sprout_join_1.ogg", "voices/captain/sprout_join_2.ogg", "voices/captain/sprout_join_3.ogg"], -6.0, 0.08],
+	"cheer_badge": [["voices/aero_guard/bell.wav"], 0.0, 0.0],
+	"cheer_poof": [[K + "interface/drop_002.ogg"], -4.0, 0.06],
+	"cheer_pop": [[K + "interface/pluck_001.ogg"], -4.0, 0.06],
+	"cheer_sweep": [[K + "interface/scratch_001.ogg", K + "interface/scratch_002.ogg", K + "interface/scratch_003.ogg"], -6.0, 0.08],
+	# Ramp-trick sounds.
+	"trick_buzzer": [["voices/contestant/click.wav"], 0.0, 0.03],
+	"trick_ding": [["voices/contestant/pickup.wav"], -3.0, 0.0],
 	"boost": [[K + "digital/phaserUp1.ogg", K + "digital/phaserUp3.ogg"], -6.0, 0.05],
 	"wall": [[K + "impact/impactPlate_light_000.ogg", K + "impact/impactPlate_light_001.ogg", K + "impact/impactPlate_light_002.ogg", K + "impact/impactPlate_medium_000.ogg", K + "impact/impactPlate_medium_001.ogg"], -4.0, 0.08],
 	"kart_hit": [[K + "impact/impactPunch_medium_000.ogg", K + "impact/impactPunch_medium_001.ogg", K + "impact/impactPunch_medium_002.ogg"], -5.0, 0.08],
@@ -129,6 +141,7 @@ static func ui(sound: String, db := 0.0, pitch := 1.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = s
 	_setup(p, sound, db, pitch)
+	p.process_mode = Node.PROCESS_MODE_ALWAYS   # (menu sounds play while paused too)
 	tree.current_scene.add_child(p)
 	_start(p, sound)
 
@@ -138,7 +151,7 @@ static func _setup(p: Node, sound: String, db: float, pitch: float) -> void:
 	var wobble: float = def[2]
 	p.set("volume_db", float(def[1]) + db + LEVEL_DB)
 	p.set("pitch_scale", pitch * randf_range(1.0 - wobble, 1.0 + wobble))
-	p.set("bus", "Master")
+	p.set("bus", Settings.SFX_BUS)
 
 
 static func _start(p: Node, sound: String) -> void:

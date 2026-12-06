@@ -65,10 +65,35 @@ func wall_outlines() -> Array[PackedVector2Array]:
 	return []
 
 
+## Sample i is over a gap (a jump): no road or walls there. Default: none.
+func is_gap(_i: int) -> bool:
+	return false
+
+
 ## Measured road either side of sample i (left, right metres), for tracks
 ## whose walls are not just road_width/2 out (square corners). ZERO = default.
 func road_extent(_i: int) -> Vector2:
 	return Vector2.ZERO
+
+
+## Offset of the centre line nearest a track-local point. With a `hint`
+## (where it was a moment ago) only the stretch around it is searched, so a
+## kart under an overpass or at a crossroads doesn't jump to the other road.
+func closest_offset(local: Vector3, hint := -1.0) -> float:
+	if hint < 0.0:
+		return curve.get_closest_offset(local)
+	var total := length()
+	var best := hint
+	var bd := INF
+	var o := -60.0
+	while o <= 60.0:
+		var off := fposmod(hint + o, total)
+		var d := curve.sample_baked(off).distance_squared_to(local)
+		if d < bd:
+			bd = d
+			best = off
+		o += 1.0
+	return best
 
 
 func length() -> float:
@@ -174,6 +199,8 @@ func _build_road() -> void:
 		st.set_uv(Vector2(1.0, along))
 		st.add_vertex(p + r * half)
 	for i in m:
+		if is_gap(i) or is_gap((i + 1) % m):
+			continue
 		var a := i * 2
 		st.add_index(a)
 		st.add_index(a + 2)
@@ -247,6 +274,8 @@ func _build_walls() -> void:
 	var white := Color("f4f1e8")
 	for i in m:
 		var k := (i + 1) % m
+		if is_gap(i) or is_gap(k):
+			continue
 		for side in [1, 2]:
 			if not (walls[i] & side) or not (walls[k] & side):
 				continue

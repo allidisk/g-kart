@@ -2,12 +2,14 @@ class_name Race
 extends Node3D
 ## A full race: 12 karts (you and 11 CPUs; just you in Time Trial) on The Rink. 3-2-1-GO countdown,
 ## laps counted at the start line, live places, a finish, and a results
-## board. Enter races again; Esc goes back to the menu.
+## board. Enter races again; Esc goes back to the menu (Grand Prix: Enter goes
+## on to the cup standings, Esc quits the cup).
 ##
 ## Command-line options (after --): --driver=<id>  --laps=<n>  --difficulty=<easy|normal|hard>
 ##   --autopilot (a CPU drives your kart)  --racelog / --cpulog (CPU tuning output)
-##   --track=<id> (see TrackList: rink, station)
-##   --mode=<vs|time_trial>  (Time Trial: just you, no items, lap splits, saved bests)
+##   --track=<id> (see TrackList: rink, station, seedling, heist)  --laps=<n> (default: the track's own)
+##   --mode=<vs|time_trial|grand_prix>  (Time Trial: just you, no items, lap splits, saved bests;
+##   Grand Prix: the next race of the cup, --cup=<id> to start one; see GrandPrix)
 ##   --launch=<s> (test the start boost: as if you held accelerate from s seconds before GO)
 ##   --build=<body>,<wheels>,<exhaust> (your kart's parts, for testing builds)
 ##   --clip (no HUD, TV camera: for recording menu videos, see tools/make_clips.sh;
@@ -18,12 +20,14 @@ const PLACE_NAMES := ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9
 const PLAYER_SLOT := 7
 const COUNTDOWN := 3.0
 ## Start boost: when you started holding accelerate, in seconds before GO.
-## In the second half of "1" = great start (big boost), just before that =
-## good start (small boost). Holding since back at "3" = the wheels spin and you
-## start late. Let go and press again to re-time it.
-const START_GREAT := Vector2(0.15, 0.55)
-const START_GOOD := 0.9
-const START_EARLY := 1.4
+## Press it right as the "2" appears (2 s before GO; a moment after allows for
+## reaction time) = great start (big boost). A bit late, or a hair early =
+## good start (small boost). Holding since "3" = the wheels spin and you start
+## late. Let go and press again to re-time it.
+const START_GREAT := Vector2(1.6, 2.05)
+## Good start: from START_GOOD.x up to the great window, or just past it up to START_GOOD.y.
+const START_GOOD := Vector2(1.15, 2.3)
+const START_EARLY := 2.3
 const START_BOOST := {"great": 1.1, "good": 0.5}
 const START_STALL := 0.7
 ## CPUs try for a start boost with chance x + y * skill (about half the grid).
@@ -54,6 +58,11 @@ var _cpu_start := {}
 ## "vs" or "time_trial" (GameSettings.mode, or --mode=).
 var mode := "vs"
 var time_trial := false
+## Engine class (50 / 100 / 150cc). Time Trial is always 100cc (the records' class).
+var cc := 100
+## Grand Prix: this race is one of a cup (GrandPrix); points at the end.
+var grand_prix := false
+var _gp_done := false
 ## Time Trial: your finished laps (seconds), the bests before this run, what you beat.
 var lap_times: Array[float] = []
 var record := {}
@@ -65,13 +74,34 @@ var _beeped := 4
 var hud: RaceHUD
 var items: ItemSystem
 
+## Online (Online: a lobby's race): karts driven on other machines are
+## puppets (Kart.remote); the host drives the CPUs and decides the finishes.
+var online := false
+## Online: still waiting for everyone to load (the countdown starts together).
+var waiting := false
+var _peer_of := {}      # Kart -> peer id (0 = CPU)
+var _loaded := {}       # host: peer ids that have loaded the race
+var _snap_frame := 0
+const NET_CHANNELS: Array[StringName] = [&"loaded", &"go", &"snap", &"finish", &"box", &"use", &"pop"]
+
 
 func _ready() -> void:
 	var args := _args()
-	laps = int(args.get("laps", str(GameSettings.laps)))
 	mode = str(args.get("mode", GameSettings.mode))
-	track_id = str(args.get("track", GameSettings.track))
+	online = Online.is_online() and not Online.lineup.is_empty()
+	if online:
+		mode = "online"
+	elif mode == "online":
+		mode = "vs"   # (left the lobby: an ordinary race)
+	grand_prix = mode == "grand_prix"
+	track_id = Online.race_track if online else str(args.get("track", GameSettings.track))
+	if grand_prix:
+		if not GrandPrix.active:   # (started from the command line: a fresh cup)
+			GrandPrix.start(str(args.get("cup", GrandPrix.cup)))
+		track_id = GrandPrix.track()
+	laps = int(args.get("laps", str(TrackList.laps(track_id))))
 	time_trial = mode == "time_trial"
+	cc = 100 if time_trial else (Online.race_cc if online else int(args.get("cc", GameSettings.cc)))
 	if time_trial:
 		record = Records.best(track_id, laps)
 	_make_environment()
@@ -80,44 +110,56 @@ func _ready() -> void:
 	add_child(track)
 	track.build()
 	racing_line = RacingLine.new(track, track.line_margin)
-	difficulty = {"easy": KartCPU.Difficulty.EASY, "hard": KartCPU.Difficulty.HARD}.get(str(args.get("difficulty", GameSettings.difficulty)), KartCPU.Difficulty.NORMAL)
+	var diff := Online.race_difficulty if online else str(args.get("difficulty", GameSettings.difficulty))
+	difficulty = {"easy": KartCPU.Difficulty.EASY, "hard": KartCPU.Difficulty.HARD}.get(diff, KartCPU.Difficulty.NORMAL)
 
-	var roster := Roster.all()
-	var want := str(args.get("driver", GameSettings.driver if GameSettings.driver != "" else roster[0].id))
-	var mine := 0
-	for i in roster.size():
-		if roster[i].id == want:
-			mine = i
-	# Everyone else in roster order, the player slotted in mid-grid.
-	var order: Array[CharacterDef] = []
-	for i in roster.size():
-		if i != mine:
-			order.append(roster[i])
-	var player_slot := PLAYER_SLOT
-	if time_trial:
-		order.clear()
-		player_slot = 0
-	order.insert(player_slot, roster[mine])
-	for slot in order.size():
-		var def := order[slot]
-		var k := Kart.new()
-		k.name = "Kart_" + def.id
-		# Your kart is your build; CPUs drive their signature karts.
-		var my_build: Dictionary = GameSettings.builds.get(def.id, {})
+	# The grid: [driver, kart build, "me" / "cpu" / "remote" (online: driven on
+	# another machine), online peer id (0 = CPU)].
+	var grid: Array = []
+	if online:
+		for e: Dictionary in Online.lineup:
+			var peer := int(e.peer)
+			var role := "cpu" if peer == 0 and Online.is_host() else "remote"
+			if peer == Online.local_id():
+				role = "me"
+			grid.append([Roster.find(str(e.driver)), e.build, role, peer])
+	else:
+		var roster := Roster.all()
+		var want := str(args.get("driver", GameSettings.driver if GameSettings.driver != "" else roster[0].id))
+		var mine := 0
+		for i in roster.size():
+			if roster[i].id == want:
+				mine = i
+		# Everyone else in roster order (on their signature karts), the player
+		# slotted in mid-grid with their own build.
+		for i in roster.size():
+			if i != mine and not time_trial:
+				grid.append([roster[i], {}, "cpu", 0])
+		var my_build: Dictionary = GameSettings.builds.get(roster[mine].id, {})
 		if args.has("build"):   # debug: --build=body,wheels,exhaust
 			var b := str(args.build).split(",")
 			my_build = {"body": b[0], "wheels": b[1], "exhaust": b[2]}
-		k.setup(def, my_build if slot == player_slot else {})
+		grid.insert(0 if time_trial else PLAYER_SLOT, [roster[mine], my_build, "me", 1])
+	for slot in grid.size():
+		var def: CharacterDef = grid[slot][0]
+		var role: String = grid[slot][2]
+		var k := Kart.new()
+		k.name = "Kart_" + def.id
+		k.engine_cc = cc
+		k.setup(def, grid[slot][1])
+		k.remote = role == "remote"
 		add_child(k)
 		k.global_transform = track.transform_at(-6.0 - slot * 6.0, 0.0 if time_trial else (-5.0 if slot % 2 == 0 else 5.0))
 		k.heading = k.rotation.y
 		k.spawn_transform = k.global_transform
 		k.frozen = true
 		k.set_meta("def", def)
-		var is_player := slot == player_slot
+		if online:
+			_peer_of[k] = grid[slot][3]
+		var is_player := role == "me"
 		if is_player and not args.has("autopilot"):
 			k.add_child(KartPlayerInput.new())
-		else:
+		elif role != "remote":
 			k.add_child(_make_cpu(def.id))
 		if is_player:
 			player = k
@@ -153,21 +195,35 @@ func _ready() -> void:
 	items.race = self
 	add_child(items)
 	track.attach(self)
+	var music := RaceMusic.new()
+	music.name = "Music"
+	add_child(music)
+	music.setup(self, track_id)
 	if args.has("clip"):
 		# Recording a preview clip: no HUD, TV camera.
-		var cc := ClipCamera.new()
-		cc.target = player
+		var clip_cam := ClipCamera.new()
+		clip_cam.target = player
 		if str(args.clip) == "attract":
-			cc.pool = karts   # the title screen's attract reel: cut between everyone
-		add_child(cc)
-		cc.current = true
+			clip_cam.pool = karts   # the title screen's attract reel: cut between everyone
+		add_child(clip_cam)
+		clip_cam.current = true
 	hud = RaceHUD.new()
 	hud.race = self
 	add_child(hud)
 	hud.visible = not args.has("clip")
+	if not args.has("clip"):
+		var pause := PauseMenu.new()
+		pause.race = self
+		add_child(pause)
+	if online:
+		_net_start()
 
 
 func _physics_process(delta: float) -> void:
+	if online:
+		_net_send()
+	if waiting:
+		return
 	_clock += delta
 	match state:
 		"countdown":
@@ -195,10 +251,154 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	if Input.is_action_just_pressed("ui_accept") and state == "finished":
+	if state != "finished":
+		return
+	if grand_prix:
+		# On to the cup standings (a test run with --autopilot goes by itself).
+		var since: float = race_time - float(info[player].finish)
+		if (Input.is_action_just_pressed("ui_accept") and since > 2.2) or (_args().has("autopilot") and since > 9.0):
+			_gp_next()
+		elif Input.is_action_just_pressed("ui_cancel") and since > 2.2:
+			GrandPrix.finish()   # (quit the cup)
+			get_tree().change_scene_to_file("res://scenes/menu.tscn")
+		return
+	if online:
+		# The host takes everyone back to the lobby; anyone can leave.
+		if Input.is_action_just_pressed("ui_accept") and Online.is_host():
+			Sfx.ui("ui_ok")
+			Online.back_to_lobby()
+		elif Input.is_action_just_pressed("ui_cancel"):
+			Sfx.ui("ui_back")
+			Online.leave()
+			get_tree().change_scene_to_file("res://scenes/menu.tscn")
+		return
+	if Input.is_action_just_pressed("ui_accept"):
 		get_tree().reload_current_scene()
-	elif Input.is_action_just_pressed("ui_cancel") and state == "finished":
+	elif Input.is_action_just_pressed("ui_cancel"):
 		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+# --- Online --------------------------------------------------------------------------
+
+func _net_start() -> void:
+	waiting = true
+	Online.on(&"loaded", func(from: int, _d: Variant) -> void:
+		_loaded[from] = true
+		_net_check_loaded())
+	Online.on(&"go", func(_from: int, _d: Variant) -> void:
+		waiting = false)
+	Online.on(&"snap", _net_snap)
+	Online.on(&"finish", func(_from: int, d: Array) -> void:
+		var i: int = d[0]
+		if i >= 0 and i < karts.size() and float(info[karts[i]].finish) < 0.0:
+			_finish(karts[i], float(d[1])))
+	Online.on(&"box", func(_from: int, i: int) -> void: items.net_box(i))
+	Online.on(&"use", func(_from: int, d: Array) -> void: items.net_use(d))
+	Online.on(&"pop", func(_from: int, i: int) -> void: items.net_pop(i))
+	Online.peer_left.connect(_net_peer_left)
+	if Online.is_host():
+		_loaded[1] = true
+		_net_check_loaded()
+		# (Someone who never loads doesn't hold everyone up for ever.)
+		get_tree().create_timer(20.0).timeout.connect(func() -> void:
+			if waiting:
+				_net_go())
+	else:
+		Online.send(1, &"loaded", true)
+
+
+func _exit_tree() -> void:
+	if online:
+		for c in NET_CHANNELS:
+			Online.off(c)
+		if Online.peer_left.is_connected(_net_peer_left):
+			Online.peer_left.disconnect(_net_peer_left)
+
+
+## Host: everyone in the race has loaded it: GO (well, 3-2-1 first).
+func _net_check_loaded() -> void:
+	if not waiting:
+		return
+	for k: Kart in _peer_of:
+		var p: int = _peer_of[k]
+		if p != 0 and not _loaded.has(p) and Online.players.has(p):
+			return
+	_net_go()
+
+
+func _net_go() -> void:
+	Online.send(0, &"go", true)
+	waiting = false
+
+
+## ~30 times a second: where the karts driven here are, for everyone else.
+func _net_send() -> void:
+	_snap_frame += 1
+	if _snap_frame % 2 != 0:
+		return
+	# (A few karts a packet: the host's 11 CPUs in one would be over the MTU.)
+	var out: Array = []
+	for i in karts.size():
+		if not karts[i].remote and karts[i].process_mode != Node.PROCESS_MODE_DISABLED:
+			out.append([i, karts[i].net_snapshot()])
+			if out.size() == 4:
+				Online.send(0, &"snap", out, false)
+				out = []
+	if not out.is_empty():
+		Online.send(0, &"snap", out, false)
+
+
+func _net_snap(_from: int, data: Array) -> void:
+	for e: Array in data:
+		var i: int = e[0]
+		if i >= 0 and i < karts.size() and karts[i].remote:
+			karts[i].net_apply(e[1])
+
+
+## Someone left mid-race: a CPU takes their kart over and races on. The host
+## drives it from here on (and tells everyone where it is, like its other
+## CPUs); everyone else's copy just keeps following the snapshots.
+func _net_peer_left(id: int) -> void:
+	for k: Kart in _peer_of:
+		if _peer_of[k] != id:
+			continue
+		_peer_of[k] = 0
+		if not Online.is_host():
+			continue
+		k.remote = false
+		k.frozen = state == "countdown" or waiting
+		k.velocity = k._net_vel
+		var cpu := _make_cpu((k.get_meta("def") as CharacterDef).id)
+		cpu.others = karts
+		k.add_child(cpu)
+		if _args().has("racelog"):
+			print("TAKEOVER %s" % (k.get_meta("def") as CharacterDef).id)
+	_net_check_loaded()
+
+
+## Online: the player's name for a kart a person drives ("" for CPUs, and offline).
+func player_name(k: Kart) -> String:
+	var p: int = _peer_of.get(k, 0)
+	if p == 0 or not Online.players.has(p):
+		return ""
+	return str(Online.players[p].name)
+
+
+## Grand Prix: points for this race (CPUs still out there are placed where
+## they are), then the cup standings.
+func _gp_next() -> void:
+	if _gp_done:
+		return
+	_gp_done = true
+	var ids: Array[String] = []
+	for k in standings():
+		ids.append((k.get_meta("def") as CharacterDef).id)
+	GrandPrix.player = (player.get_meta("def") as CharacterDef).id
+	GrandPrix.award(ids)
+	if _args().has("racelog"):
+		print("GP race %d/%d %s: %s" % [GrandPrix.race_i + 1, GrandPrix.race_count(), track_id, ", ".join(ids)])
+	Sfx.ui("ui_ok")
+	get_tree().change_scene_to_file("res://scenes/gp_standings.tscn")
 
 
 # --- Start boost ---------------------------------------------------------------
@@ -230,7 +430,7 @@ func _launch_all() -> void:
 				var t: float = _launch[k]
 				if t >= START_GREAT.x and t <= START_GREAT.y:
 					result = "great"
-				elif t > START_GREAT.y and t <= START_GOOD:
+				elif t >= START_GOOD.x and t <= START_GOOD.y:
 					result = "good"
 				elif t > START_EARLY:
 					result = "early"
@@ -271,9 +471,9 @@ func _plan_cpu_starts() -> void:
 		if r < great:
 			_cpu_start[k] = ["great", randf_range(START_GREAT.x + 0.05, START_GREAT.y - 0.05)]
 		elif r < great + 0.3:
-			_cpu_start[k] = ["good", randf_range(START_GREAT.y + 0.05, START_GOOD - 0.05)]
+			_cpu_start[k] = ["good", randf_range(START_GOOD.x + 0.05, START_GREAT.x - 0.05)]
 		else:
-			_cpu_start[k] = ["early", randf_range(START_EARLY + 0.2, COUNTDOWN - 0.2)]
+			_cpu_start[k] = ["early", randf_range(START_EARLY + 0.15, COUNTDOWN - 0.1)]
 
 
 func _is_human(k: Kart) -> bool:
@@ -283,12 +483,16 @@ func _is_human(k: Kart) -> bool:
 # --- Laps and places ---------------------------------------------------------------
 
 func _offset(k: Kart) -> float:
-	return track.curve.get_closest_offset(track.to_local(k.global_position))
+	# (Searched near where it was last time: overpasses and crossroads.)
+	var hint: float = info[k].offset if info.has(k) else -1.0
+	return track.closest_offset(track.to_local(k.global_position), hint)
 
 
 func _track_progress() -> void:
 	var length := track.length()
 	for k in karts:
+		if k.process_mode == Node.PROCESS_MODE_DISABLED:
+			continue   # (online: their player left)
 		var d: Dictionary = info[k]
 		var off := _offset(k)
 		var was: float = d.offset
@@ -302,7 +506,7 @@ func _track_progress() -> void:
 					Sfx.ui("lap")
 				elif d.lap == laps:
 					Sfx.ui("final_lap")
-			if d.lap > laps and d.finish < 0.0:
+			if d.lap > laps and d.finish < 0.0 and (not online or Online.is_host()):   # (online, the host decides)
 				_finish(k)
 		elif was < length * 0.25 and off > length * 0.75:
 			d.lap -= 1
@@ -316,8 +520,11 @@ func _track_progress() -> void:
 			k.spawn_transform = track.transform_at(off)
 
 
-func _finish(k: Kart) -> void:
-	info[k].finish = race_time
+func _finish(k: Kart, at := -1.0) -> void:
+	info[k].finish = race_time if at < 0.0 else at
+	if online and Online.is_host():
+		Online.send(0, &"finish", [karts.find(k), info[k].finish])
+	k.won = _finish_order.size() < 3 or time_trial   # (top three celebrate)
 	k.finished = true
 	_finish_order.append(k)
 	if _finish_order.size() == 1:
@@ -450,7 +657,8 @@ func _update_jumbotron() -> void:
 		_leader = lead
 		jt.cut_to(lead)
 	var def: CharacterDef = lead.get_meta("def")
-	jt.leader_name = def.display_name
+	var who := player_name(lead)
+	jt.leader_name = who if who != "" else def.display_name
 	match state:
 		"countdown":
 			jt.caption = "GET READY"

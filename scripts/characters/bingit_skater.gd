@@ -63,6 +63,8 @@ var _look := Vector2.ZERO
 var _blink := 0.0
 var _blink_in := 2.0
 
+## How stretched (+) or squashed (-) the body goes during a trick.
+var trick_stretch := 0.24
 ## Eyelid colour (defaults to the body colour; set for heads that differ).
 var lid_color := Color(0, 0, 0, 0)
 ## Brows that move with expressions: [node, side (-1 left / +1 right)], plus
@@ -257,6 +259,14 @@ func drive(state: Dictionary, delta: float) -> void:
 		squash_t = 0.2  # stretched tall in the air
 		bend_t.y += 0.06
 		eye_t = 1.3
+	if trick >= 0.0:
+		# (Each character's own trick shape: see _trick_pose.)
+		var tp := _trick_pose(trick)
+		squash_t = tp.get("squash", trick_stretch)
+		wide_t = tp.get("wide", wide_t)
+		bend_t = tp.get("bend", bend_t)
+		twist_t = tp.get("twist", twist_t)
+		eye_t = tp.get("eye", 1.35)
 	if state.spinning:
 		_spin_angle += delta * 22.0
 		bend_t = Vector2(sin(t * 11.0), cos(t * 11.0)) * 0.35
@@ -382,3 +392,11 @@ func _update_face(delta: float) -> void:
 		n.rotation.z += side * float(_face["brow_tilt"])
 		if expression == "dizzy":
 			n.rotation.z += sin(t * 9.0 + side) * 0.25
+
+
+## The body springs' targets during a ramp trick, at progress `p` (0..1):
+## any of "squash" (+ tall / - short), "wide", "bend" (Vector2: x sideways,
+## y back), "twist" (yaw) and "eye" (1 normal, >1 wide, <1 squint). Anything
+## left out keeps its usual value. The default: stretched out, eyes wide.
+func _trick_pose(_p: float) -> Dictionary:
+	return {"squash": trick_stretch, "eye": 1.35}

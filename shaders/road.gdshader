@@ -34,6 +34,7 @@ void fragment() {
 }
 
 void light() {
-	float lit = step(0.05, dot(NORMAL, LIGHT)) * ATTENUATION;
-	DIFFUSE_LIGHT += ALBEDO * mix(0.62, 1.0, lit) * LIGHT_COLOR / PI * 1.1;
+	float fall = LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION;   // (lamps fade with distance, shade side too)
+	float lit = step(0.05, dot(NORMAL, LIGHT)) * (LIGHT_IS_DIRECTIONAL ? ATTENUATION : 1.0);
+	DIFFUSE_LIGHT += ALBEDO * mix(0.62, 1.0, lit) * fall * LIGHT_COLOR / PI * 1.1;
 }

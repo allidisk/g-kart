@@ -119,6 +119,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var order := race.standings()
 	for k in race.karts:
+		if k.remote:
+			continue   # (online: its own machine picks up and uses its items, and tells us)
 		if k.item_roll > 0.0:
 			k.item_roll = maxf(k.item_roll - delta, 0.0)
 			if k == race.player:
@@ -128,6 +130,7 @@ func _physics_process(delta: float) -> void:
 			for b in boxes:
 				if not b.taken and _flat_dist(b.global_position, k.global_position) < PICKUP_RADIUS:
 					b.take()
+					Online.send(0, &"box", boxes.find(b))
 					Sfx.at(b, "item_box", 3.0 if k == race.player else 0.0)
 					k.item = ItemInfo.roll(order.find(k), order.size(), _rng)
 					k.item_roll = ROULETTE
@@ -137,7 +140,9 @@ func _physics_process(delta: float) -> void:
 		if pressed and not _was_pressed.get(k, false) and k.item != "" and k.item_roll <= 0.0 and k.spin_time <= 0.0 and k.hold_time <= 0.0 and k.item_active == "":
 			var id := k.item
 			k.item = ""
-			_use(k, id)
+			var extra := {"win": _rng.randf() < COIN_WIN}   # (Double or Nothing: decided here, the same everywhere)
+			_use(k, id, extra)
+			Online.send(0, &"use", [race.karts.find(k), id, extra])
 		_was_pressed[k] = pressed
 	# Debug (--giveitem=<id>): keep handing the player that item, for testing.
 	if _give != "" and race.player.item == "" and race.player.item_roll <= 0.0:
@@ -178,7 +183,7 @@ func _roulette_sound(delta: float) -> void:
 		Sfx.ui("roulette")
 
 
-func _use(k: Kart, id: String) -> void:
+func _use(k: Kart, id: String, extra := {}) -> void:
 	Sfx.at(k, "item_" + id, 3.0 if k == race.player else 0.0, 1.0, true)
 	match id:
 		"spikeball":
@@ -270,7 +275,7 @@ func _use(k: Kart, id: String) -> void:
 			var c := Coin.new()
 			c.system = self
 			c.kart = k
-			c.win = _rng.randf() < COIN_WIN
+			c.win = bool(extra.get("win", _rng.randf() < COIN_WIN))
 			add_child(c)
 	item_used.emit(k, id)
 	if _log:
@@ -283,16 +288,47 @@ static func _id(k: Kart) -> String:
 
 ## Something bad is about to happen to `k`. Returns false if an Aero Bubble
 ## took the hit instead (the bubble pops).
+## Online, karts driven on another machine never take hits here: the same
+## item is running over there too, and lands on that screen.
 func strike(k: Kart) -> bool:
+	if k.remote:
+		return false
 	if _bubbles.has(k):
-		var b: AeroBubble = _bubbles[k]
-		_bubbles.erase(k)
-		b.pop()
-		Sfx.at(k, "bubble_pop", 0.0, 1.0, true)
+		_pop_bubble(k)
+		Online.send(0, &"pop", race.karts.find(k))
 		if _log:
 			print("BLOCK %6.2f %s" % [race.race_time, _id(k)])
 		return false
 	return true
+
+
+func _pop_bubble(k: Kart) -> void:
+	if not _bubbles.has(k):
+		return
+	var b: AeroBubble = _bubbles[k]
+	_bubbles.erase(k)
+	b.pop()
+	Sfx.at(k, "bubble_pop", 0.0, 1.0, true)
+
+
+# --- Online: what other machines' karts did with items -------------------------------
+
+func net_box(i: int) -> void:
+	if i >= 0 and i < boxes.size() and not boxes[i].taken:
+		boxes[i].take()
+		Sfx.at(boxes[i], "item_box")
+
+
+func net_use(data: Array) -> void:
+	var i: int = data[0]
+	if i < 0 or i >= race.karts.size() or not race.karts[i].remote:
+		return
+	_use(race.karts[i], str(data[1]), data[2])
+
+
+func net_pop(i: int) -> void:
+	if i >= 0 and i < race.karts.size():
+		_pop_bubble(race.karts[i])
 
 
 ## Your item got someone: you get to crow about it.

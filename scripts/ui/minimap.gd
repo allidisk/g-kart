@@ -14,6 +14,7 @@ var _offset := Vector2.ZERO
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # (face icons drawn small)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_fit)
 	_fit()
@@ -74,17 +75,37 @@ func _draw() -> void:
 		var k: Kart = order[i]
 		if k == race.player:
 			continue
-		_dot(k, 6.0, Color.WHITE if i > 0 else UIStyle.GOLD)
-	_dot(race.player, 9.0, UIStyle.GOLD)
+		_dot(k, 12.0, Color.WHITE if i > 0 else UIStyle.GOLD)
+	_dot(race.player, 16.0, UIStyle.GOLD)
 
 
+## A racer: their face icon (one uniform clip-art style for everyone, made by
+## tools/gen_map_icons.gd), `r` px across half. You and the leader get a gold
+## ring behind it. (No icon yet: a dot in their kart colour.)
 func _dot(k: Kart, r: float, rim: Color) -> void:
 	var l := race.track.to_local(k.global_position)
 	var p := _map(Vector2(l.x, l.z))
 	var def: CharacterDef = k.get_meta("def")
-	draw_circle(p, r + 3.0, UIStyle.NAVY)
-	draw_circle(p, r + 1.5, rim)
-	draw_circle(p, r - 0.5, def.kart_paint)
+	var icon := _icon(def.id)
+	if icon == null:
+		draw_circle(p, r * 0.5 + 3.0, UIStyle.NAVY)
+		draw_circle(p, r * 0.5 + 1.5, rim)
+		draw_circle(p, r * 0.5 - 0.5, def.kart_paint)
+		return
+	if rim == UIStyle.GOLD:
+		draw_circle(p, r * 0.92, UIStyle.NAVY)
+		draw_circle(p, r * 0.92 - 2.0, UIStyle.GOLD)
+	draw_texture_rect(icon, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false)
+
+
+var _icons := {}
+
+
+func _icon(id: String) -> Texture2D:
+	if not _icons.has(id):
+		var path := "res://ui/map_icons/%s.png" % id
+		_icons[id] = load(path) if ResourceLoader.exists(path) else null
+	return _icons[id]
 
 
 func _mapped(pts: PackedVector2Array) -> PackedVector2Array:

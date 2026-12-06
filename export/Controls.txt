@@ -1,0 +1,57 @@
+G-Kart - Controls
+================
+
+KEYBOARD
+  Accelerate ............ W or Up arrow
+  Brake / reverse ....... S or Down arrow
+  Steer ................. A / D or Left / Right arrows
+  Hop / drift ........... Space or Shift (hold while turning to drift;
+                          let go for a mini-turbo)
+  Trick ................. Space or Shift in the air, just off a ramp
+  Use item .............. E or Ctrl
+  Look behind ........... Q
+  Back on the track ..... R
+  Pause ................. Esc or P
+
+  Menus: W A S D or the arrow keys to move, Enter to choose, Esc to go back.
+  Mode select: Left / Right on Grand Prix or VS Race picks 50 / 100 / 150cc.
+  Driver select: Q changes the difficulty.
+  Kart builder: Q puts back the driver's own kart.
+
+CONTROLLER (Xbox layout; PlayStation and Switch pads work the same)
+  Accelerate ............ A or Right Trigger
+  Brake / reverse ....... B or Left Trigger
+  Steer ................. Left stick or D-pad
+  Hop / drift ........... Right Bumper (RB)
+  Trick ................. RB in the air, just off a ramp
+  Use item .............. Left Bumper (LB)
+  Look behind ........... X or Y
+  Back on the track ..... Back / View
+  Pause ................. Start / Menu
+
+  Menus: D-pad or left stick to move, A to choose, B to go back.
+  Mode select: Left / Right on Grand Prix or VS Race picks the engine class.
+  Driver select: Y changes the difficulty.
+  Kart builder: Y puts back the driver's own kart.
+
+ITEMS THAT USE THE BUTTON DIFFERENTLY
+  Captain's Whistle ..... hold the item button to grow the ring, let go to pull.
+  Beat Boost ............ tap the item button on the beat.
+
+PLAYING ONLINE (test build)
+  1. Have Steam running and be signed in. Steam will say you're playing
+     "Spacewar": that's Valve's test app, used until G-Kart has its own
+     Steam page. That's expected.
+  2. Keep all the files in this folder together (the .dll files and
+     steam_appid.txt are needed).
+  3. Host: Online > Host a race > Invite friends (opens the Steam overlay,
+     Shift+Tab). Join: start G-Kart FIRST, then accept the invite, or
+     right-click your friend in the Steam friends list > Join Game.
+  4. The host presses Start, everyone votes for a track (or Random), and one
+     vote is drawn. Esc / B leaves the lobby.
+
+  Windows may warn the app is unrecognised: "More info" > "Run anyway".
+  Graphics trouble? Use "G-Kart - Use if graphical issues".
+  Controller does nothing? Steam may be taking it: use
+  "G-Kart - Use if controller does nothing" (plays without Steam, so no
+  Steam online; LAN still works).

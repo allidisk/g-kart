@@ -6,15 +6,15 @@ in `scripts/audio/voice_bank.gd`; `scripts/audio/character_voice.gd` plays them.
 
 | Folder | Driver(s) | From | Notes |
 |---|---|---|---|
-| `bingit/` | Orange Guy, Blue Guy, Gobby, Drakos | bingit-hockey `assets/SFX/` | checkHit, checkPush, stickSwing, puckShoot, coinGrab, achievementUnlocked. `goalCheer.ogg` = the first 2.6 s of `goalCrowd.ogg`, faded out. Each skater is pitched slightly differently. |
+| `bingit/` | Orange Guy, Blue Guy, Gobby, Drakos | bingit-hockey `assets/SFX/` | checkHit, checkPush, stickSwing, puckShoot, coinGrab, achievementUnlocked, bombExplode (Drakos). `goalCheer.ogg` = the first 2.6 s of `goalCrowd.ogg`, faded out. Each skater is pitched slightly differently. |
 | `aero_guard/` | Aero Guard | project-echo `scripts/sound_bank.gd` | That game makes its sounds in code, so they're baked to .wav by `tools/bake_voices.gd`: whistle (guard trill), alarm, good/bell (duty chimes), bad, robot, clunk. |
 | `hop/` | Hop | project-hop `assets/sfx/dialogue/hop/` | Hop's recorded dialogue vowels (`u.ogg` is the source's `oo.ogg`). Hop talks in babble phrases. |
 | `binn/` | Binn | project-hop `scripts/audio/voice.gd` + `levels/overnight/level.json` | Binn's dialogue voice is synthesized in that game (formant vowels, 290 Hz, 0.07 s). Baked by `tools/bake_voices.gd`. |
-| `captain/` | Captain | project-seedling `audio/sfx/` | captain_hurt 1-5, captain_down 1-3, whistle, stray_found, sprout_join 1-3 (his sprouts). |
+| `captain/` | Captain | project-seedling `audio/sfx/` | captain_hurt 1-5, captain_down 1-3, whistle, whistle_hold = his voice. sprout_join 1-3 are only for the Sprout Swarm item, never his voice; stray_found is unused. |
 | `share_dude/` | Share Dude | share-simulator `tools/sounds_preview/` | The goofy ones only: squeak, slip, thump, sad (trombone), jingle, hmm, alert. Nothing from the game's grown-up side. |
 | `tingot/` | Tingot | tingot-clicker `assets/characters/tingot/voice/`, `assets/world1/audio/win.wav` | Tingot's dialogue vowels (he talks in babble), plus the win sting. |
 | `helbob/` | Helbob | tingot-clicker `assets/characters/helbob/voice/` | Helbob's dialogue vowels, at his voice's 0.85 pitch. |
-| `contestant/` | Contestant | tingot-clicker `assets/world1/audio/`, `assets/ui/audio/` | Game-show stings: buy, pickup, hurt, win, flawless, fail. |
+| `contestant/` | Contestant | tingot-clicker `assets/world1/audio/`, `assets/ui/audio/` | Game-show stings: buy, pickup, hurt, win, flawless, fail; and the big button's `click` (his buzzer-slam trick). |
 
 Events: hello (highlighted in driver select), select (picked), hit (spun out),
 bump (kart into kart), attack (your item got someone), boost (a big drift

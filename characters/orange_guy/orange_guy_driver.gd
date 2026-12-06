@@ -25,3 +25,23 @@ func _init() -> void:
 	eye_y = 0.74
 	eye_z = -0.39
 	eye_spacing = 0.095
+	trick_time = 0.75
+
+
+# Cheer: the base one, a squishy Kirby-style top spin, stretched tall.
+
+
+## Trick: the spring stretch. He shoots up tall like a jack-in-the-box, eyes
+## popping, then drops back short and wide and wobbles back into shape.
+func _trick_pose(p: float) -> Dictionary:
+	if p < 0.4:
+		return {"squash": 0.45, "wide": -0.2, "eye": 1.6, "bend": Vector2(0.0, -0.05)}
+	if p < 0.6:
+		return {"squash": -0.3, "wide": 0.3, "eye": 0.8}
+	return {"squash": 0.0, "eye": 1.1}
+
+
+## (Boinged up out of the seat while he's stretched.)
+func _trick_motion(p: float) -> Transform3D:
+	var up := sin(clampf(p / 0.55, 0.0, 1.0) * PI) * 0.22
+	return Transform3D(Basis(), Vector3(0, up, 0))

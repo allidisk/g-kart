@@ -35,15 +35,20 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float lit = step(band, ndl) * ATTENUATION;
+	// The sun: ATTENUATION is its shadow, the light/shadow band. A lamp
+	// (omni/spot): ATTENUATION is distance falloff, so the whole light fades
+	// with it, shade side too (otherwise its unfaded shade side shows up as
+	// hard blocks, the shape of the renderer's light tiles).
+	float fall = LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION;
+	float lit = step(band, ndl) * (LIGHT_IS_DIRECTIONAL ? ATTENUATION : 1.0);
 	vec3 shade = mix(ALBEDO * shadow_tint.rgb * 1.4, ALBEDO, shadow_strength);
-	vec3 col = mix(shade, ALBEDO, lit);
+	vec3 col = mix(shade, ALBEDO, lit) * fall;
 	DIFFUSE_LIGHT += col * LIGHT_COLOR / PI * 1.1;
-	float rim = step(0.72, 1.0 - dot(NORMAL, VIEW)) * rim_amount * lit;
+	float rim = step(0.72, 1.0 - dot(NORMAL, VIEW)) * rim_amount * lit * fall;
 	DIFFUSE_LIGHT += vec3(rim) * LIGHT_COLOR / PI;
 	if (gloss > 0.0) {
 		vec3 h = normalize(LIGHT + VIEW);
-		float spec = step(0.97, dot(NORMAL, h)) * gloss * lit;
+		float spec = step(0.97, dot(NORMAL, h)) * gloss * lit * fall;
 		SPECULAR_LIGHT += vec3(spec) * LIGHT_COLOR;
 	}
 }

@@ -25,6 +25,8 @@ func _init() -> void:
 	eye_spacing = 0.1
 	eye_size = Vector3(0.13, 0.14, 0.09)
 	pupil_size = 0.06
+	cheer_time = 1.1
+	trick_time = 1.0
 
 
 func _extras(_body: Node3D) -> void:
@@ -84,3 +86,69 @@ func _extras(_body: Node3D) -> void:
 		for end: Vector3 in [pts[0], pts[SEGMENTS]]:
 			var n := Vector3(end.x, 0.0, end.z).normalized()
 			add_part(Toon.ball(0.022, 6, 10), Transform3D(Basis(), end + n * 0.01), strap)
+
+
+## Cheer: no flip, he just giggles mischievously: little "hehehe" bounces,
+## a squinty grin and shifty eyes darting side to side.
+
+func _on_cheer() -> void:
+	express("happy", cheer_time)
+
+
+func _cheer_motion(p: float) -> Transform3D:
+	var fade := 1.0 - smoothstep(0.75, 1.0, p)
+	var beat := sin(p * PI * 11.0)
+	var up := absf(beat) * 0.07 * fade
+	var wiggle := beat * 0.13 * fade
+	return Transform3D(Basis(Vector3.FORWARD, wiggle), Vector3(0, up, 0))
+
+
+func drive(state: Dictionary, delta: float) -> void:
+	super.drive(state, delta)
+	if trick >= 0.0:
+		_peek_eyes()
+	if cheer < 0.0:
+		return
+	# Each "he" squashes him a little.
+	if int(cheer * 11.0) != int((cheer - delta / cheer_time) * 11.0):
+		_squash_v -= 3.5
+		_wide_v += 2.0
+	# Shifty eyes: snapping left, right, left...
+	var look := 0.55 if int(cheer * 5.0) % 2 == 0 else -0.55
+	for pu in _pupils:
+		pu.rotation = Vector3(0.1, look, 0.0)
+
+
+## Trick: peek-a-boo. He ducks right down out of sight in his kart, then pops
+## up leaning out over one side (either), eyes darting about, and settles.
+## Timeline (share of trick_time): hidden by, peek starts, peek ends.
+const DUCK := Vector3(0.18, 0.4, 0.72)
+var _peek_side := 1.0
+
+
+func _on_trick() -> void:
+	super._on_trick()
+	_peek_side = -1.0 if randf() < 0.5 else 1.0
+
+
+func _trick_pose(p: float) -> Dictionary:
+	if p < DUCK.y:
+		return {"squash": -0.38, "wide": 0.25, "eye": 0.6}
+	if p < DUCK.z:
+		return {"squash": 0.2, "eye": 1.5, "bend": Vector2(0.15 * _peek_side, 0.0)}
+	return {"squash": 0.0}
+
+
+func _trick_motion(p: float) -> Transform3D:
+	var down := smoothstep(0.0, DUCK.x, p) * (1.0 - smoothstep(DUCK.y - 0.04, DUCK.y + 0.06, p))
+	var out := smoothstep(DUCK.x, DUCK.y, p) * (1.0 - smoothstep(DUCK.z, 1.0, p))
+	return Transform3D(Basis(Vector3.FORWARD, out * 0.35 * _peek_side), Vector3(out * 0.3 * _peek_side, -down * 0.6, 0))
+
+
+## Peeking out: eyes snapping this way and that.
+func _peek_eyes() -> void:
+	if trick < DUCK.y or trick > DUCK.z:
+		return
+	var look := 0.6 if int(trick * 14.0) % 2 == 0 else -0.6
+	for pu in _pupils:
+		pu.rotation = Vector3(0.1, look, 0.0)

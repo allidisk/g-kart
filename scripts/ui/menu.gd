@@ -24,13 +24,18 @@ const ART_HOLD := 3.0
 const ART_SIZE := 700.0
 ## Sit on the title this long without touching anything and the attract reel plays.
 const ATTRACT_AFTER := 20.0
+## Modes with an engine class to pick (Left / Right on their card).
+const CC_MODES := ["grand_prix", "vs"]
+const CLASSES := [50, 100, 150]
 const ATTRACT_CLIP := "res://ui/clips/attract.ogv"
 ## The mode menu. clip: ui/clips/<clip>.ogv ("" = none). ready: false = coming soon.
 const MODES := [
-	{"id": "grand_prix", "name": "Grand Prix", "blurb": "A cup of races, back to back.", "clip": "grand_prix", "ready": false},
+	{"id": "grand_prix", "name": "Grand Prix", "blurb": "A cup of races, back to back.", "clip": "grand_prix", "ready": true},
 	{"id": "vs", "name": "VS Race", "blurb": "One race against eleven rivals, items and all.", "clip": "vs_race", "ready": true},
 	{"id": "time_trial", "name": "Time Trial", "blurb": "Just you and the clock. Beat your best time.", "clip": "time_trial", "ready": true},
+	{"id": "online", "name": "Online", "blurb": "Race your friends over Steam.", "clip": "vs_race", "ready": true},
 	{"id": "battle", "name": "Battle", "blurb": "Kart combat in the arena.", "clip": "", "ready": false},
+	{"id": "settings", "name": "Settings", "blurb": "Music, sound and voice volume; fullscreen.", "clip": "", "ready": true},
 ]
 
 var _screen := "title"   # title -> mode -> track -> select -> go  (attract: the idle reel)
@@ -63,6 +68,7 @@ var _mode_desc: Label
 var _mode_extra: Label
 
 var _tracks: Control
+var _track_head: Label
 var _track_cards: Array[PanelContainer] = []
 var _track_sel := 0
 var _track_preview: VideoStreamPlayer
@@ -120,6 +126,7 @@ func _ready() -> void:
 		_title_idle = ATTRACT_AFTER
 	_make_world()
 	_make_ui()
+	_start_music()
 	if str(args.get("screen", "")) == "build":
 		_show_select(true)
 		_show_build()
@@ -202,9 +209,40 @@ func _process(delta: float) -> void:
 			_go_t += delta
 			if _go_t > 1.2:
 				_fade.modulate.a = minf((_go_t - 1.2) / 0.45, 1.0)
+				if _music:   # (the music fades out with the screen)
+					_music.volume_db = MUSIC_DB + linear_to_db(maxf(1.0 - _fade.modulate.a, 0.001))
 			if _go_t > 1.75:
-				get_tree().change_scene_to_file("res://scenes/race.tscn")
+				get_tree().change_scene_to_file("res://scenes/lobby.tscn" if GameSettings.mode == "online" else "res://scenes/race.tscn")
 				set_process(false)
+
+
+# --- Music -------------------------------------------------------------------------
+
+## The menus' song (the user's): 140 BPM, a 1-bar intro (Pattern 2 in their
+## project), then bars 2-33 loop (32 bars).
+## menu_loop.ogg is the user's menu.ogg with its last 10 ms blended into the
+## 10 ms before bar 2, so the end runs on into bar 2 without a click.
+const MUSIC := "res://audio/mus/menu_loop.ogg"
+const MUSIC_BPM := 140.0
+const MUSIC_INTRO_BARS := 1
+const MUSIC_DB := -6.0
+var _music: AudioStreamPlayer
+
+
+func _start_music() -> void:
+	var stream := load(MUSIC) as AudioStreamOggVorbis
+	if stream == null:
+		return
+	stream.loop = true
+	stream.loop_offset = MUSIC_INTRO_BARS * 4 * 60.0 / MUSIC_BPM
+	RaceMusic.music_bus()
+	_music = AudioStreamPlayer.new()
+	_music.name = "Music"
+	_music.stream = stream
+	_music.bus = RaceMusic.BUS
+	_music.volume_db = MUSIC_DB
+	add_child(_music)
+	_music.play()
 
 
 # --- Building the screens ----------------------------------------------------------
@@ -614,8 +652,8 @@ func _make_modes() -> void:
 	for i in MODES.size():
 		var m: Dictionary = MODES[i]
 		var card := PanelContainer.new()
-		card.position = Vector2(48, 112 + i * 134)
-		card.custom_minimum_size = Vector2(540, 118)
+		card.position = Vector2(48, 112 + i * 128)
+		card.custom_minimum_size = Vector2(540, 112)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		_modes.add_child(card)
 		var mc := MarginContainer.new()
@@ -639,6 +677,11 @@ func _make_modes() -> void:
 			var tag := UIStyle.small_label("COMING SOON", 20, UIStyle.ICE)
 			tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(tag)
+		if m.id in CC_MODES:
+			var cc_l := UIStyle.num_label("", 34, UIStyle.ICE)
+			cc_l.name = "CC"
+			cc_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(cc_l)
 		var blurb := UIStyle.small_label(m.blurb, 22, UIStyle.ICE)
 		v.add_child(blurb)
 		card.mouse_entered.connect(func() -> void:
@@ -721,6 +764,12 @@ func _handle_mode_input() -> void:
 		_mode_to(posmod(_mode_sel + 1, MODES.size()))
 	elif Input.is_action_just_pressed("ui_up"):
 		_mode_to(posmod(_mode_sel - 1, MODES.size()))
+	elif (Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right")) and MODES[_mode_sel].id in CC_MODES:
+		var step := 1 if Input.is_action_just_pressed("ui_right") else -1
+		GameSettings.cc = CLASSES[clampi(CLASSES.find(GameSettings.cc) + step, 0, CLASSES.size() - 1)]
+		Sfx.ui("ui_move")
+		_refresh_mode()
+		UIStyle.pop(_mode_cards[_mode_sel].find_child("CC", true, false) as Control, 1.2)
 	if Input.is_action_just_pressed("ui_accept"):
 		_choose_mode()
 	elif Input.is_action_just_pressed("ui_cancel"):
@@ -749,8 +798,19 @@ func _choose_mode() -> void:
 		UIStyle.pop(_soon.get_node("Stamp") as Control, 1.25)
 		Sfx.ui("ui_error")
 		return
+	if m.id == "settings":
+		Sfx.ui("ui_ok")
+		_screen = "settings"
+		var panel: SettingsPanel = SettingsPanel.new()
+		panel.closed.connect(func() -> void:
+			_screen = "mode")
+		_ui.add_child(panel)
+		return
 	Sfx.ui("ui_ok")
 	GameSettings.mode = m.id
+	if m.id == "online":
+		get_tree().change_scene_to_file("res://scenes/lobby.tscn")   # (host or join there; drivers are picked from the lobby)
+		return
 	_show_track(false)
 
 
@@ -765,12 +825,23 @@ func _refresh_mode() -> void:
 		name_l.add_theme_color_override("font_color", UIStyle.GOLD if on else Color.WHITE)
 		_mode_cards[i].modulate.a = 1.0 if ready or on else 0.7
 		_mode_cards[i].z_index = 1 if on else 0
+		var cc_l := _mode_cards[i].find_child("CC", true, false) as Label
+		if cc_l:
+			cc_l.text = ("<  %dcc  >" if on else "%dcc") % GameSettings.cc
+			cc_l.add_theme_color_override("font_color", UIStyle.GOLD if on else UIStyle.ICE)
 	_mode_desc.text = m.name
 	match m.id:
+		"grand_prix":
+			var c := GrandPrix.cup_info()
+			_mode_extra.text = "12 racers  -  %d races  -  points for every place, most points wins the cup" % (c.tracks as Array).size()
 		"vs":
-			_mode_extra.text = "12 racers  -  %d laps  -  pick the difficulty on the next screen" % GameSettings.laps
+			_mode_extra.text = "12 racers  -  %d laps  -  Left / Right: engine class" % TrackList.laps(GameSettings.track)
 		"time_trial":
-			_mode_extra.text = "%d laps  -  a record for every track" % GameSettings.laps
+			_mode_extra.text = "%d laps  -  a record for every track" % TrackList.laps(GameSettings.track)
+		"settings":
+			_mode_extra.text = "Saved for next time, too"
+		"online":
+			_mode_extra.text = "Up to 8 players, CPUs fill the grid  -  host a lobby, then invite friends"
 		_:
 			_mode_extra.text = "This mode is still being built."
 	_soon.visible = not m.ready
@@ -787,20 +858,44 @@ func _refresh_mode() -> void:
 		_preview.visible = false
 
 
+## What the track screen lists: the tracks, or in Grand Prix the cups (each
+## shown with its first track's video). [{id, name, desc, clip}]
+func _track_items() -> Array:
+	if GameSettings.mode != "grand_prix":
+		return TrackList.TRACKS
+	var out: Array = []
+	for c: Dictionary in GrandPrix.CUPS:
+		var names: Array = (c.tracks as Array).map(func(t: String) -> String: return str(TrackList.info(t).name))
+		out.append({"id": c.id, "name": c.name, "clip": TrackList.info(str(c.tracks[0])).clip,
+			"desc": "%d races: %s." % [names.size(), ", then ".join(names)]})
+	return out
+
+
 ## Track select: a card per track (left), its video (right), what it is and,
-## in Time Trial, its record underneath.
+## in Time Trial, its record underneath. In Grand Prix it lists the cups.
 func _make_tracks() -> void:
 	_tracks = _full(Control.new())
 	_tracks.visible = false
 	_ui.add_child(_tracks)
-	var head := UIStyle.small_label("Choose a track", 44, Color.WHITE)
-	head.position = Vector2(48, 30)
-	_tracks.add_child(head)
-	for i in TrackList.TRACKS.size():
-		var tr: Dictionary = TrackList.TRACKS[i]
+	_track_head = UIStyle.small_label("Choose a track", 44, Color.WHITE)
+	_track_head.position = Vector2(48, 30)
+	_tracks.add_child(_track_head)
+	_build_track_cards()
+	_make_track_preview()
+
+
+## (Re)builds the cards for whatever _track_items() lists now.
+func _build_track_cards() -> void:
+	for c in _track_cards:
+		c.queue_free()
+	_track_cards.clear()
+	var items := _track_items()
+	_track_head.text = "Choose a cup" if GameSettings.mode == "grand_prix" else "Choose a track"
+	for i in items.size():
+		var tr: Dictionary = items[i]
 		var card := PanelContainer.new()
-		card.position = Vector2(48, 112 + i * 134)
-		card.custom_minimum_size = Vector2(540, 118)
+		card.position = Vector2(48, 112 + i * 128)
+		card.custom_minimum_size = Vector2(540, 112)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		_tracks.add_child(card)
 		var mc := MarginContainer.new()
@@ -820,6 +915,9 @@ func _make_tracks() -> void:
 				_track_to(i)
 				_choose_track())
 		_track_cards.append(card)
+
+
+func _make_track_preview() -> void:
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", UIStyle.panel_box(UIStyle.GOLD, 24, 7, Color(0.13, 0.15, 0.36, 0.92)))
 	frame.position = Vector2(620, 112)
@@ -869,6 +967,14 @@ func _show_track(instant: bool) -> void:
 	_stage_frame.visible = false
 	_build_ui.visible = false
 	_tracks.visible = true
+	# Tracks or cups, with the last one picked highlighted.
+	_build_track_cards()
+	var items := _track_items()
+	var want := GrandPrix.cup if GameSettings.mode == "grand_prix" else GameSettings.track
+	_track_sel = 0
+	for i in items.size():
+		if str(items[i].id) == want:
+			_track_sel = i
 	_refresh_track()
 	if not instant:
 		_tracks.modulate.a = 0.0
@@ -876,10 +982,11 @@ func _show_track(instant: bool) -> void:
 
 
 func _handle_track_input() -> void:
+	var n := _track_items().size()
 	if Input.is_action_just_pressed("ui_down"):
-		_track_to(posmod(_track_sel + 1, TrackList.TRACKS.size()))
+		_track_to(posmod(_track_sel + 1, n))
 	elif Input.is_action_just_pressed("ui_up"):
-		_track_to(posmod(_track_sel - 1, TrackList.TRACKS.size()))
+		_track_to(posmod(_track_sel - 1, n))
 	if Input.is_action_just_pressed("ui_accept"):
 		_choose_track()
 	elif Input.is_action_just_pressed("ui_cancel"):
@@ -899,13 +1006,17 @@ func _track_to(i: int) -> void:
 
 func _choose_track() -> void:
 	Sfx.ui("ui_ok")
-	GameSettings.track = str(TrackList.TRACKS[_track_sel].id)
+	var id := str(_track_items()[_track_sel].id)
+	if GameSettings.mode == "grand_prix":
+		GrandPrix.cup = id   # (the cup starts when you hit LET'S GO)
+	else:
+		GameSettings.track = id
 	_track_preview.stop()
 	_show_select(false)
 
 
 func _refresh_track() -> void:
-	var tr: Dictionary = TrackList.TRACKS[_track_sel]
+	var tr: Dictionary = _track_items()[_track_sel]
 	for i in _track_cards.size():
 		var on := i == _track_sel
 		_track_cards[i].add_theme_stylebox_override("panel", UIStyle.panel_box(UIStyle.GOLD if on else Color(1, 1, 1, 0.55), 22, 7 if on else 4,
@@ -914,13 +1025,13 @@ func _refresh_track() -> void:
 		_track_cards[i].z_index = 1 if on else 0
 	_track_desc.text = tr.desc
 	if GameSettings.mode == "time_trial":
-		var rec := Records.best(str(tr.id), GameSettings.laps)
+		var rec := Records.best(str(tr.id), TrackList.laps(str(tr.id)))
 		if float(rec.total) > 0.0:
 			_track_extra.text = "Record: %s  by %s" % [UIStyle.time_text(rec.total), Roster.find(str(rec.total_by)).display_name]
 		else:
 			_track_extra.text = "No record yet - set the first one!"
 	else:
-		_track_extra.text = "%d laps" % GameSettings.laps
+		_track_extra.text = "12 racers  -  %d laps a race  -  points every race" % TrackList.laps(str(GrandPrix.cup_info(str(tr.id)).tracks[0])) if GameSettings.mode == "grand_prix" else "%d laps" % TrackList.laps(str(tr.id))
 	var path: String = tr.clip
 	if ResourceLoader.exists(path):
 		_track_preview.stream = load(path)
@@ -1020,6 +1131,8 @@ func _show_select(instant: bool) -> void:
 	_preview.stop()
 	var m: Dictionary = MODES[_mode_sel]
 	_select_head.text = "%s  -  %s  -  Choose your driver" % [m.name, TrackList.info(GameSettings.track).name]
+	if GameSettings.mode == "online":
+		_select_head.text = "Online  -  Choose your driver"
 	_diff_card.visible = m.id != "time_trial"   # (no rivals in Time Trial)
 	_select_hint.text = "Enter / A: choose      Esc / B: back" + ("      Q / Y: difficulty" if _diff_card.visible else "")
 	_refresh(true)
@@ -1050,6 +1163,9 @@ func _handle_select_input() -> void:
 		_confirm()
 	elif Input.is_action_just_pressed("ui_cancel"):
 		Sfx.ui("ui_back")
+		if GameSettings.mode == "online":
+			get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+			return
 		_show_track(false)
 
 
@@ -1181,7 +1297,11 @@ func _go() -> void:
 		return
 	_screen = "go"
 	Sfx.ui("ui_start")
+	if GameSettings.mode == "grand_prix":
+		GrandPrix.start(GrandPrix.cup)
 	GameSettings.builds[_roster[_sel].id] = _build.duplicate()
+	if GameSettings.mode == "online":
+		Online.update_me()   # (the lobby sees your new driver and kart)
 	_callout.text = "LET'S GO!"
 	_callout.visible = true
 	UIStyle.pop(_callout, 1.8)

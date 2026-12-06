@@ -17,6 +17,14 @@ const GRAVITY := 34.0
 const HOP_SPEED := 4.6
 const DRIFT_MIN_SPEED := 8.0
 const DRIFT_START_WINDOW := 0.35
+## Seconds a drift survives in the rough before it's lost.
+const ROUGH_GRACE := 0.12
+## Tricks: press drift just after leaving a ramp or launch pad (within
+## TRICK_WINDOW s) and your driver shows off; land it for a TRICK_BOOST s boost.
+## (A hop doesn't count: you need real air, at least TRICK_MIN_UP m/s upward.)
+const TRICK_WINDOW := 0.3
+const TRICK_MIN_UP := 3.0
+const TRICK_BOOST := 0.7
 ## Seconds of drifting to reach tier 1, 2, 3.
 const TIER_CHARGE := [0.0, 0.85, 1.8, 2.9]
 ## Boost seconds each tier gives.
@@ -25,11 +33,13 @@ const BOOST_SPEED := 1.32
 const OFFROAD_SPEED := 0.5
 ## Drift turn rate, as a share of full steering: steering out (widest),
 ## and steering in (tightest). Hands off sits halfway.
-const DRIFT_TURN_WIDE := 0.2
-const DRIFT_TURN_TIGHT := 0.95
+const DRIFT_TURN_WIDE := 0.25
+const DRIFT_TURN_TIGHT := 0.85
 ## How fast a drift eases into its turn (share of full steering per second),
 ## so it doesn't snap round the moment it starts.
-const DRIFT_TURN_RAMP := 2.5
+const DRIFT_TURN_RAMP := 1.8
+## Steering boost at low speed (x handling, fading out by 70% of top speed).
+const LOW_SPEED_TURN := 1.4
 ## Visual nose-in angle while drifting (radians).
 const DRIFT_ANGLE := 0.3
 
@@ -45,6 +55,10 @@ var grip_stat := 0.5
 var knock := 1.0
 ## Top-speed multiplier on grass and dirt (heavy karts plough through).
 var offroad_mult := OFFROAD_SPEED
+## Engine class (50, 100 or 150cc): set before setup(). 100cc is the game's
+## original tuning; the others scale top speed, acceleration and handling.
+var engine_cc := 100
+const CLASSES := {50: [0.84, 0.9, 0.97], 100: [1.0, 1.0, 1.0], 150: [1.15, 1.1, 1.06]}
 
 # Controls (set by an input node every frame).
 var throttle := 0.0
@@ -73,8 +87,14 @@ var slowmo_time := 0.0
 ## Blinded (Sonar Pulse): the player sees sonar vision; CPUs drive sloppily.
 var blind_time := 0.0
 const SLOWMO := 0.4
-## Crossed the line (drivers strike their victory pose).
+## Launched (a launch pad): gravity is this share of normal until it lands.
+var float_time := 0.0
+const FLOAT_GRAVITY := 0.35
+## Crossed the line.
 var finished := false
+## Placed well enough to celebrate (top three, or any time-trial finish):
+## only then does the driver strike their victory pose on finishing.
+var won := true
 var airborne := false
 var offroad := false
 var surface := "road"
@@ -94,6 +114,10 @@ var _vertical := 0.0
 var _was_drift_held := false
 var _drift_turn := 0.0
 var _hop_window := 0.0
+var _rough_time := 0.0
+## Seconds left to start a trick (just left a ramp), and whether one is under way.
+var trick_window := 0.0
+var tricked := false
 var _was_on_floor := true
 var _steer_smooth := 0.0
 var _events: Array[String] = []
@@ -175,11 +199,15 @@ func _apply_stats() -> void:
 	# Speed spreads less than it used to, so the other stats can keep up.
 	max_speed = 24.9 + s.speed * 0.45
 	acceleration = 7.0 + s.acceleration * 2.6
-	handling = 1.55 + s.handling * 0.17
+	handling = 1.25 + s.handling * 0.11   # (softer, and closer together: the best handling is about the old worst)
 	grip_stat = (s.handling - 1.0) / 6.0
 	weight = s.weight
 	knock = 1.45 - s.weight * 0.11
 	offroad_mult = 0.4 + s.weight * 0.03
+	var c: Array = CLASSES.get(engine_cc, CLASSES[100])
+	max_speed *= c[0]
+	acceleration *= c[1]
+	handling *= c[2]
 
 
 func _install_body(paint: Color, trim: Color) -> void:
@@ -218,10 +246,92 @@ func set_driver(d: Driver) -> void:
 ## Note an event for the driver's animation and the kart's sounds.
 func _event(e: String) -> void:
 	_events.append(e)
+	if not remote and Online.is_online() and _net_events.size() < 32:
+		_net_events.append(e)
 	sound_event.emit(e)
 
 
+## Online: this kart is driven on another machine. It just follows the
+## snapshots sent from there (net_apply), and things that would happen to it
+## here (spin-outs, boosts, holds) are left to the machine driving it.
+var remote := false
+var _net_pos := Vector3.ZERO
+var _net_vel := Vector3.ZERO
+var _net_heading := 0.0
+var _net_age := 0.0
+var _net_fresh := false
+
+
+## What a remote copy of this kart needs (see Race: sent ~30 times a second).
+func net_snapshot() -> Array:
+	var flags := (1 if drifting else 0) | (2 if boost_time > 0.0 else 0) | (4 if airborne else 0) \
+		| (8 if tricked else 0) | (16 if use_item else 0) | (32 if offroad else 0)
+	var out := [global_position, heading, velocity, speed, _steer_smooth, throttle, flags,
+		drift_dir, drift_tier, spin_time, _net_events.duplicate(), item_active]
+	_net_events.clear()
+	return out
+
+
+func net_apply(s: Array) -> void:
+	_net_pos = s[0]
+	_net_heading = s[1]
+	_net_vel = s[2]
+	speed = s[3]
+	_steer_smooth = s[4]
+	throttle = s[5]
+	var flags: int = s[6]
+	drifting = flags & 1 != 0
+	boost_time = 0.2 if flags & 2 != 0 else 0.0
+	airborne = flags & 4 != 0
+	tricked = flags & 8 != 0
+	use_item = flags & 16 != 0
+	offroad = flags & 32 != 0
+	drift_dir = s[7]
+	drift_tier = s[8]
+	spin_time = s[9]
+	for e: String in s[10]:
+		_event(e)
+		if e == "trick":
+			_trick_flash()
+	_net_age = 0.0
+	if not _net_fresh:   # (first one: no gliding in from the grid)
+		_net_fresh = true
+		global_position = _net_pos
+
+
+## Events since the last snapshot (for the remote copies' animation and sound).
+var _net_events: Array[String] = []
+
+
+func _puppet(delta: float) -> void:
+	_net_age += delta
+	if _net_fresh:
+		# Where it should be by now (a little ahead of the last snapshot), eased toward.
+		var want := _net_pos + _net_vel * minf(_net_age, 0.25)
+		if global_position.distance_to(want) > 8.0:
+			global_position = want   # (respawned, or way off: snap)
+		else:
+			global_position = global_position.lerp(want, minf(delta * 14.0, 1.0))
+		heading = lerp_angle(heading, _net_heading, minf(delta * 16.0, 1.0))
+	rotation = Vector3(0.0, heading, 0.0)
+	velocity = _net_vel
+	spin_time = maxf(spin_time - delta, 0.0)
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3.UP * 0.6
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 1.6)
+	q.exclude = [get_rid()]
+	var hit := space.intersect_ray(q)
+	ground_normal = hit.normal if not hit.is_empty() else Vector3.UP
+	if not airborne and not _was_on_floor:
+		_squash_v -= 2.0   # (touched down)
+	_was_on_floor = not airborne
+	_update_visual(delta)
+
+
 func spin_out(seconds := 1.2) -> void:
+	if remote:
+		return
+	tricked = false
 	spin_time = seconds
 	drifting = false
 	drift_tier = 0
@@ -231,6 +341,8 @@ func spin_out(seconds := 1.2) -> void:
 
 
 func hold(seconds: float) -> void:
+	if remote:
+		return
 	hold_time = maxf(hold_time, seconds)
 	speed = 0.0
 	drifting = false
@@ -239,6 +351,8 @@ func hold(seconds: float) -> void:
 
 
 func skid(seconds: float) -> void:
+	if remote:
+		return
 	skid_time = maxf(skid_time, seconds)
 	drifting = false
 	drift_tier = 0
@@ -246,8 +360,46 @@ func skid(seconds: float) -> void:
 
 
 func give_boost(seconds: float) -> void:
+	if remote:
+		return
 	boost_time = maxf(boost_time, seconds)
 	_event("boost")
+
+
+## Fling the kart up (a launch pad): `up` m/s upward, boosted, and floaty
+## (FLOAT_GRAVITY) for up to `seconds` or until it lands.
+func launch(up: float, seconds: float) -> void:
+	if remote:
+		return
+	_vertical = up
+	trick_window = TRICK_WINDOW
+	tricked = false
+	float_time = seconds
+	boost_time = maxf(boost_time, seconds)
+	_hop_window = 0.0
+	_event("boost")
+
+
+## Start a trick, if one's allowed right now (in the air just off a ramp).
+## The player does it by pressing drift; CPUs call this.
+func do_trick() -> void:
+	if remote or trick_window <= 0.0 or tricked or spin_time > 0.0 or is_on_floor():
+		return
+	tricked = true
+	trick_window = 0.0
+	_vertical += 1.5   # (a little pop)
+	_event("trick")
+	_trick_flash()
+	if OS.get_cmdline_user_args().has("--racelog"):
+		print("TRICK ", name)
+
+
+## The flash, so everyone can see a trick happen.
+func _trick_flash() -> void:
+	var flash := TrickFlash.new()
+	flash.tint = body.paint if body else Color.WHITE
+	flash.position = Vector3(0, 0.7, 0)
+	add_child(flash)
 
 
 func respawn() -> void:
@@ -263,10 +415,14 @@ func respawn() -> void:
 	velocity = Vector3.ZERO
 	drifting = false
 	boost_time = 0.0
+	float_time = 0.0
 	spin_time = 0.0
 
 
 func _physics_process(delta: float) -> void:
+	if remote:
+		_puppet(delta)
+		return
 	# Slow-Mo Replay: this kart's clock runs slow (timers, steering, speed).
 	var time_scale := 1.0
 	if slowmo_time > 0.0:
@@ -278,11 +434,24 @@ func _physics_process(delta: float) -> void:
 	_probe_ground()
 	var on_floor := is_on_floor()
 	airborne = not on_floor
+	if float_time > 0.0:
+		float_time = 0.0 if on_floor and _vertical <= 0.0 else float_time - delta
 	if on_floor and not _was_on_floor:
 		_event("land")
+		trick_window = 0.0
+		if tricked:
+			tricked = false
+			if spin_time <= 0.0:
+				give_boost(TRICK_BOOST)
+		# Holding drift as you land (off a jump): the drift catches on touchdown.
+		if drift_held and not drifting:
+			_hop_window = maxf(_hop_window, DRIFT_START_WINDOW)
 		_squash_v -= clampf(-_vertical * 0.5, 1.0, 6.0)
 	if not on_floor and _was_on_floor and _vertical <= 0.0:
 		_vertical = maxf(velocity.y, 0.0)  # carry ramp launch into the air
+		if _vertical > TRICK_MIN_UP:
+			trick_window = TRICK_WINDOW
+			tricked = false
 
 	# Hop and drift.
 	var pressed := drift_held and not _was_drift_held
@@ -293,6 +462,19 @@ func _physics_process(delta: float) -> void:
 		_event("hop")
 		_squash_v += 3.0
 	_hop_window = maxf(_hop_window - delta, 0.0)
+	if pressed and not on_floor:
+		do_trick()
+	trick_window = maxf(trick_window - delta, 0.0)
+	# Into the rough mid-drift (unless boosting through it): the drift is lost,
+	# turbo and all (after a moment, so clipping the edge doesn't count).
+	_rough_time = _rough_time + delta if drifting and offroad and on_floor and boost_time <= 0.0 else 0.0
+	if _rough_time > ROUGH_GRACE:
+		_rough_time = 0.0
+		drifting = false
+		drift_dir = 0
+		drift_tier = 0
+		drift_charge = 0.0
+		_event("bump")
 	if not drifting and drift_held and _hop_window > 0.0 and absf(steer) > 0.3 and speed > DRIFT_MIN_SPEED:
 		drifting = true
 		drift_dir = int(signf(steer))
@@ -333,6 +515,8 @@ func _physics_process(delta: float) -> void:
 		# Skidding: the wheel fights back and forth.
 		turn_input = clampf(turn_input * 0.5 + sin(skid_time * 19.0) * 0.9, -1.4, 1.4)
 	var grip := clampf(absf(speed) / 5.0, 0.0, 1.0)
+	# Slow (hairpins, scraping a wall) turns tighter; flat out stays gentle.
+	grip *= lerpf(LOW_SPEED_TURN, 1.0, clampf(absf(speed) / (max_speed * 0.7), 0.0, 1.0))
 	var turn := -turn_input * handling * grip * (1.0 if speed >= 0.0 else -1.0)
 	if airborne:
 		turn *= 0.55
@@ -385,7 +569,7 @@ func _physics_process(delta: float) -> void:
 		if _vertical <= 0.0:
 			_vertical = 0.0
 	if _vertical > 0.0 or not on_floor:
-		_vertical -= GRAVITY * delta
+		_vertical -= GRAVITY * (FLOAT_GRAVITY if float_time > 0.0 else 1.0) * delta
 	velocity = fwd * speed + Vector3.UP * _vertical + push
 	push = push.move_toward(Vector3.ZERO, 16.0 * delta)
 	_was_on_floor = on_floor
@@ -502,8 +686,9 @@ func _update_visual(delta: float) -> void:
 			"boosting": boost_time > 0.0,
 			"airborne": airborne,
 			"spinning": spin_time > 0.0,
+			"tricking": tricked,
 			"events": _events.duplicate(),
-			"finished": finished,
+			"finished": finished and won,   # (the driver's cue for a victory pose)
 		}, delta)
 	_events.clear()
 

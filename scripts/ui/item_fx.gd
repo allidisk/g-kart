@@ -13,6 +13,7 @@ var _slowmo: ColorRect
 var _beats: BeatPips
 var _sonar_a := 0.0
 var _slowmo_a := 0.0
+var _sonar_swapped := false
 
 
 func _ready() -> void:
@@ -45,6 +46,12 @@ func _process(delta: float) -> void:
 	_sonar_a = move_toward(_sonar_a, 1.0 if k.blind_time > 0.25 else 0.0, delta * 3.0)
 	_slowmo_a = move_toward(_slowmo_a, 1.0 if k.slowmo_time > 0.15 else 0.0, delta * 4.0)
 	_sonar.visible = _sonar_a > 0.0
+	# Easter egg: scenery that looks different to sonar (the Heist museum's
+	# artifacts become plain boxes) swaps while the effect is mostly in.
+	var sonar_on := _sonar_a > 0.5
+	if sonar_on != _sonar_swapped:
+		_sonar_swapped = sonar_on
+		get_tree().call_group("sonar_swap", "set_sonar", sonar_on)
 	_slowmo.visible = _slowmo_a > 0.0
 	(_sonar.material as ShaderMaterial).set_shader_parameter("amount", _sonar_a)
 	(_slowmo.material as ShaderMaterial).set_shader_parameter("amount", _slowmo_a)

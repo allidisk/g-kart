@@ -55,6 +55,7 @@ var _last_count := -1
 var _final_shown := false
 var _finish_shown := false
 var _go_shown := false
+var _wait_shown := false   # (online: waiting for everyone to load)
 var _callout_t := 0.0
 
 
@@ -212,7 +213,10 @@ func _build_standings() -> void:
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		pic.custom_minimum_size = Vector2(ROW_H - 4, ROW_H - 4)
 		h.add_child(pic)
-		var name_l := UIStyle.small_label(def.display_name, 21, UIStyle.GOLD if mine else Color.WHITE)
+		var shown := race.player_name(k)   # (online: people show as their username)
+		if shown.length() > 14:
+			shown = shown.substr(0, 13) + "."
+		var name_l := UIStyle.small_label(shown if shown != "" else def.display_name, 21, UIStyle.GOLD if mine else Color.WHITE)
 		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		h.add_child(name_l)
 		_standings.add_child(row)
@@ -395,6 +399,11 @@ func _show_callout(text: String, color: Color, size: int, seconds: float, sub :=
 
 
 func _update_callouts(delta: float, finished: bool) -> void:
+	if race.waiting:
+		if not _wait_shown:
+			_wait_shown = true
+			_show_callout("GET READY", UIStyle.ICE, 130, 999.0, "Waiting for everyone...")
+		return
 	if race.state == "countdown":
 		var left := race.countdown_left()
 		var n := ceili(left)
@@ -449,6 +458,8 @@ func _fill_results(order: Array[Kart], animate: bool) -> void:
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_results_box.add_child(logo)
 	var title := UIStyle.num_label("RESULTS", 34, UIStyle.ICE)
+	if race.grand_prix:
+		title.text = "%s  -  RACE %d OF %d" % [str(GrandPrix.cup_info().name).to_upper(), GrandPrix.race_i + 1, GrandPrix.race_count()]
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_results_box.add_child(title)
 	var spacer := Control.new()
@@ -464,6 +475,10 @@ func _fill_results(order: Array[Kart], animate: bool) -> void:
 			tw.tween_interval(0.05 * i)
 			tw.tween_property(row, "modulate:a", 1.0, 0.25)
 	var hint := UIStyle.small_label("Enter / A: race again    Esc / B: change driver", 24, UIStyle.ICE)
+	if race.grand_prix:
+		hint.text = "Enter / A: cup standings    Esc / B: quit the cup"
+	elif race.online:
+		hint.text = ("Enter / A: back to the lobby" if Online.is_host() else "Waiting for the host...") + "    Esc / B: leave"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_results_box.add_child(hint)
 	var pulse := hint.create_tween().set_loops()
@@ -495,7 +510,8 @@ func _result_row(i: int, k: Kart) -> Control:
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.custom_minimum_size = Vector2(40, 40)
 	h.add_child(pic)
-	var name_l := UIStyle.small_label(def.display_name, 27, UIStyle.GOLD if mine else Color.WHITE)
+	var who := race.player_name(k)
+	var name_l := UIStyle.small_label(who if who != "" else def.display_name, 27, UIStyle.GOLD if mine else Color.WHITE)
 	name_l.custom_minimum_size.x = 270
 	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(name_l)
@@ -505,6 +521,12 @@ func _result_row(i: int, k: Kart) -> Control:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(t)
+	if race.grand_prix:
+		var pts := UIStyle.num_label("+%d" % (GrandPrix.POINTS[i] if i < GrandPrix.POINTS.size() else 0), 28, UIStyle.GREEN)
+		pts.custom_minimum_size.x = 70
+		pts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pts.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(pts)
 	return row
 
 

@@ -1,0 +1,139 @@
+class_name Trophy
+extends Node3D
+## A Grand Prix trophy in the game's toon look: a shiny two-handled cup on a
+## stem, standing on a navy plinth with a plaque. place 0 = gold (the
+## biggest, with a lid and a star on top), 1 = silver, 2 = bronze.
+## About 2.2 m tall for gold; origin at the bottom of the plinth.
+
+const METAL := [Color("e0a418"), Color("9eacc0"), Color("c97a3e")]
+const SHINE := [Color("ffe07a"), Color("e2e9f3"), Color("f2b27a")]
+const NAMES := ["GOLD", "SILVER", "BRONZE"]
+
+var place := 0
+var topper := "star"
+
+
+## topper: what crowns the cup ("hand" for The Handy Cup, "star" otherwise).
+static func make(p: int, cup_name := "", topper := "star") -> Trophy:
+	var t := Trophy.new()
+	t.place = clampi(p, 0, 2)
+	t.topper = topper
+	t._build(cup_name)
+	return t
+
+
+func _build(cup_name: String) -> void:
+	var metal := Toon.mat(METAL[place], 3.0, 0.85, 0.0, 0.4)
+	var shine := Toon.mat(SHINE[place], 3.0, 1.0, 0.1, 0.45)
+	var navy := Toon.mat(UIStyle.NAVY.lightened(0.12), 3.0, 0.3)
+	var s: float = [1.0, 0.88, 0.78][place]   # gold is the biggest
+	var root := Node3D.new()
+	root.scale = Vector3.ONE * s
+	add_child(root)
+	# Plinth: two navy steps with a metal plaque on the front.
+	Toon.add(root, Toon.soft_box(Vector3(1.2, 0.36, 1.2), 6.0), navy, Transform3D(Basis(), Vector3(0, 0.18, 0)))
+	Toon.add(root, Toon.soft_box(Vector3(0.95, 0.24, 0.95), 6.0), navy, Transform3D(Basis(), Vector3(0, 0.48, 0)))
+	Toon.add(root, Toon.box(Vector3(0.7, 0.2, 0.03)), shine, Transform3D(Basis(), Vector3(0, 0.2, -0.61)))
+	var plaque := Label3D.new()
+	plaque.text = str(place + 1)
+	plaque.font = UIStyle.num_font()
+	plaque.font_size = 64
+	plaque.pixel_size = 0.0032
+	plaque.modulate = UIStyle.NAVY
+	plaque.outline_size = 0
+	plaque.position = Vector3(0, 0.2, -0.63)
+	plaque.rotation.y = PI
+	root.add_child(plaque)
+	if cup_name != "":
+		plaque.text = cup_name.to_upper()
+		plaque.font = UIStyle.small_font()
+		plaque.font_size = 40
+		plaque.pixel_size = 0.0016
+		plaque.width = 420.0
+		plaque.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Stem: a flared foot, a knob, a thin neck.
+	Toon.add(root, Toon.loft([[0.6, 0.0, 0.0, 0.0], [0.6, 0.42, 0.42, 0.0], [0.68, 0.36, 0.36, 0.0], [0.74, 0.2, 0.2, 0.0], [0.95, 0.11, 0.11, 0.0], [1.0, 0.0, 0.0, 0.0]], 2.0, 32), metal)
+	Toon.add(root, Toon.ball(0.17, 10, 20), shine, Transform3D(Basis().scaled(Vector3(1, 0.75, 1)), Vector3(0, 0.98, 0)))
+	Toon.add(root, Toon.tube(0.08, 0.1, 0.22, 16), metal, Transform3D(Basis(), Vector3(0, 1.12, 0)))
+	# The bowl: a deep rounded cup with a rolled rim.
+	var bowl := [
+		[1.18, 0.0, 0.0, 0.0], [1.2, 0.22, 0.22, 0.0], [1.3, 0.42, 0.42, 0.0], [1.45, 0.55, 0.55, 0.0],
+		[1.65, 0.6, 0.6, 0.0], [1.85, 0.6, 0.6, 0.0], [1.98, 0.64, 0.64, 0.0], [2.02, 0.0, 0.0, 0.0],
+	]
+	Toon.add(root, Toon.loft(bowl, 2.0, 40), metal)
+	Toon.add(root, Toon.loft([[1.94, 0.6, 0.6, 0.0], [1.97, 0.69, 0.69, 0.0], [2.02, 0.69, 0.69, 0.0], [2.05, 0.6, 0.6, 0.0]], 2.0, 40), shine)
+	# A band round the middle.
+	Toon.add(root, Toon.tube(0.615, 0.6, 0.08, 40), shine, Transform3D(Basis(), Vector3(0, 1.6, 0)))
+	# Two curly handles.
+	for side: float in [-1.0, 1.0]:
+		var pts := PackedVector3Array([
+			Vector3(side * 0.56, 1.88, 0), Vector3(side * 0.86, 1.92, 0), Vector3(side * 0.98, 1.72, 0),
+			Vector3(side * 0.86, 1.5, 0), Vector3(side * 0.6, 1.38, 0),
+		])
+		var path := Toon.smooth_path(pts, 5)
+		var radii: Array = []
+		radii.resize(path.size())
+		radii.fill(0.07)
+		Toon.add(root, Toon.sweep(path, radii, 10), metal)
+	if topper == "hand":
+		# The Handy Cup: every tier is crowned with a metal hand, raised
+		# for a high five, on a little lid.
+		Toon.add(root, Toon.loft([[2.02, 0.62, 0.62, 0.0], [2.08, 0.55, 0.55, 0.0], [2.16, 0.3, 0.3, 0.0], [2.2, 0.0, 0.0, 0.0]], 2.0, 40), metal)
+		_hand(root, metal, shine)
+	elif place == 0:
+		# The winner's cup has a lid with a star on top.
+		Toon.add(root, Toon.loft([[2.02, 0.62, 0.62, 0.0], [2.1, 0.55, 0.55, 0.0], [2.22, 0.3, 0.3, 0.0], [2.3, 0.0, 0.0, 0.0]], 2.0, 40), metal)
+		Toon.add(root, _star(), shine, Transform3D(Basis(), Vector3(0, 2.52, 0)))
+	else:
+		# The others: the open cup's shine.
+		Toon.add(root, Toon.ball(0.5, 8, 24), shine, Transform3D(Basis().scaled(Vector3(1.15, 0.06, 1.15)), Vector3(0, 2.02, 0)))
+
+
+## An open hand standing up from the lid, palm to the front (-Z): a cuff,
+## the palm, four fingers fanned a little and the thumb out to the side.
+func _hand(root: Node3D, metal: Material, shine: Material) -> void:
+	var hand := Node3D.new()
+	hand.position = Vector3(0, 2.18, 0)
+	hand.rotation.z = 0.12   # a jaunty tilt
+	root.add_child(hand)
+	Toon.add(hand, Toon.tube(0.15, 0.17, 0.16, 20), shine, Transform3D(Basis(), Vector3(0, 0.08, 0)))
+	Toon.add(hand, Toon.tube(0.13, 0.14, 0.14, 20), metal, Transform3D(Basis(), Vector3(0, 0.22, 0)))
+	Toon.add(hand, Toon.soft_box(Vector3(0.4, 0.38, 0.15), 3.0), metal, Transform3D(Basis(), Vector3(0, 0.46, 0)))
+	# Fingers: [x, length, splay]
+	for f: Array in [[-0.14, 0.27, 0.16], [-0.047, 0.32, 0.05], [0.047, 0.3, -0.05], [0.14, 0.24, -0.16]]:
+		var len: float = f[1]
+		var b := Basis(Vector3.BACK, float(f[2]))
+		Toon.add(hand, Toon.capsule(0.06, len), metal, Transform3D(b, Vector3(float(f[0]), 0.62, 0) + b * Vector3(0, len * 0.5, 0)))
+	var tb := Basis(Vector3.BACK, -0.95)
+	Toon.add(hand, Toon.capsule(0.065, 0.24), metal, Transform3D(tb, Vector3(0.2, 0.4, -0.01) + tb * Vector3(0, 0.1, 0)))
+
+
+## A chunky five-pointed star standing upright (facing -Z).
+func _star() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var outer := 0.24
+	var inner := 0.11
+	var depth := 0.07
+	var rim: Array[Vector2] = []
+	for i in 10:
+		var a := PI * 0.5 + TAU * i / 10.0
+		var r := outer if i % 2 == 0 else inner
+		rim.append(Vector2(cos(a), sin(a)) * r)
+	for i in 10:
+		var a := rim[i]
+		var b := rim[(i + 1) % 10]
+		for z: float in [-depth, depth]:
+			var c := Vector3(0, 0, z * 1.6)
+			var p := Vector3(a.x, a.y, 0)
+			var q := Vector3(b.x, b.y, 0)
+			if z < 0.0:
+				st.add_vertex(c)
+				st.add_vertex(p)
+				st.add_vertex(q)
+			else:
+				st.add_vertex(c)
+				st.add_vertex(q)
+				st.add_vertex(p)
+	st.generate_normals()
+	return st.commit()

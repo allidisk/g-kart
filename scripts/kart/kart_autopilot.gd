@@ -11,6 +11,7 @@ extends Node
 
 var track: Track
 var _drift_hold := 0.0
+var _off := -1.0   # last offset (searched near it: overpasses)
 
 @onready var kart: Kart = get_parent()
 
@@ -20,7 +21,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var curve := track.curve
 	var local := track.to_local(kart.global_position)
-	var off := curve.get_closest_offset(local)
+	var off := track.closest_offset(local, _off)
+	_off = off
 	var length := curve.get_baked_length()
 	var ahead := fposmod(off + lookahead + kart.speed * 0.25, length)
 	var target := track.to_global(track.point_at(ahead, lane))

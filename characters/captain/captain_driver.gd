@@ -37,6 +37,8 @@ var _lean := 0.0
 
 
 func _ready() -> void:
+	cheer_time = 1.7
+	trick_time = 0.7
 	for v: String in VIEW_NAMES:
 		for p: String in CaptainKartArt.POSES:
 			_tex["%s_%s" % [v, p]] = load("res://characters/captain/art/%s_%s.svg" % [v, p])
@@ -99,7 +101,13 @@ func drive(state: Dictionary, delta: float) -> void:
 		want = 9.0 * signf(steer)
 	_lean = want
 
+	if trick >= STAR.x and trick < STAR.y:
+		_pose = "star"
+	elif cheer >= 0.0:
+		_pose = "cheer"
 	_face_camera(delta)
+	_cheer_hops(delta)
+	_star_jump()
 
 
 func _face_camera(delta: float) -> void:
@@ -137,3 +145,126 @@ func _face_camera(delta: float) -> void:
 	_roll.position.y = 0.09 if _hop > 0.0 else 0.0
 	var sq := Vector2(1.08, 0.86) if _squash > 0.0 else Vector2.ONE
 	_roll.scale = Vector3(sx * sq.x, sq.y, 1.0)
+
+
+# --- Cheer: a happy little jump-about, and a whistle for the sprouts ---------------
+
+## He cheers and bounces about pose to pose, and whistles a few sprouts out
+## (Seedling's own paper sprout art, characters/captain/sprouts/) to hop
+## about the kart and celebrate with him. Which species comes out is random
+## every time (an easter egg: 40 kinds). They pop away when it's over.
+const SPROUT_DIR := "res://characters/captain/sprouts/"
+## Height of a sprout card's 128 px canvas (m), and the canvas row of its feet.
+const SPROUT_M := 0.8
+const SPROUT_FEET := 122.0
+## Where they land and bounce (driver space): the back deck and both sides.
+const PERCHES := [Vector3(-0.62, -0.05, 0.45), Vector3(0.62, -0.05, 0.45), Vector3(0.0, 0.05, 0.8)]
+static var _species: PackedStringArray = []
+var _sprouts: Array[Sprite3D] = []
+var _sprout_tex: Array[Texture2D] = []   # [idle, thrown]
+var _sprout_out := 0
+
+
+func _on_cheer() -> void:
+	express("happy", cheer_time)
+	Sfx.at(self, "cheer_whistle")
+	_sprout_out = 0
+	if _species.is_empty():
+		for f: String in ResourceLoader.list_directory(SPROUT_DIR):
+			if f.ends_with("_idle.svg"):
+				_species.append(f.trim_suffix("_idle.svg"))
+	if _species.is_empty():
+		return
+	var s: String = _species[randi() % _species.size()]
+	_sprout_tex = [load(SPROUT_DIR + s + "_idle.svg"), load(SPROUT_DIR + s + "_thrown.svg")]
+	for sp in _sprouts:
+		sp.queue_free()
+	_sprouts.clear()
+	for i in PERCHES.size():
+		var sp := Sprite3D.new()
+		sp.texture = _sprout_tex[1]
+		sp.pixel_size = SPROUT_M / 128.0
+		sp.offset = Vector2(0, 64.0 - SPROUT_FEET)
+		sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sp.shaded = false
+		sp.double_sided = true
+		sp.flip_h = (PERCHES[i] as Vector3).x < 0.0
+		sp.visible = false
+		add_child(sp)
+		_sprouts.append(sp)
+
+
+func _cheer_motion(_p: float) -> Transform3D:
+	return Transform3D.IDENTITY
+
+
+func _cheer_hops(_delta: float) -> void:
+	if cheer < 0.0:
+		_roll.position.x = 0.0
+		for sp in _sprouts:
+			sp.queue_free()
+		_sprouts.clear()
+		return
+	var secs := cheer * cheer_time
+	# Him: snapped bounces on the eights, hopping side to side.
+	var beat := int(secs / FRAME_TIME)
+	_roll.position.y += 0.2 if beat % 2 == 0 else 0.0
+	_roll.position.x = (0.07 if beat % 4 < 2 else -0.07)
+	# The sprouts: whistled out one after another, an arc each onto a perch,
+	# then bouncing (each off the others' beat), then popping away.
+	for i in _sprouts.size():
+		var sp := _sprouts[i]
+		var start := 0.12 + i * 0.1
+		var fly := 0.28
+		var perch: Vector3 = PERCHES[i]
+		var from := Vector3(0, 0.6, 0)
+		if secs < start:
+			sp.visible = false
+			continue
+		sp.visible = true
+		if i >= _sprout_out:
+			_sprout_out = i + 1
+			Sfx.at(self, "cheer_sprout")
+		var k := (secs - start) / fly
+		var end := cheer_time - 0.22 + i * 0.05
+		if k < 1.0:
+			sp.texture = _sprout_tex[1]
+			sp.position = from.lerp(perch, k) + Vector3(0, sin(k * PI) * 0.45, 0)
+			sp.scale = Vector3.ONE * (0.5 + 0.5 * k)
+		elif secs < end:
+			sp.texture = _sprout_tex[0]
+			var b := int(secs / FRAME_TIME) + i
+			sp.position = perch + Vector3(0, 0.14 if b % 2 == 0 else 0.0, 0)
+			sp.scale = Vector3.ONE
+		else:
+			# Pop! (snaps smaller twice, then gone)
+			var q := (secs - end) / 0.16
+			sp.scale = Vector3.ONE * (0.6 if q < 0.5 else 0.25)
+			sp.visible = q < 1.0
+
+
+# --- Trick: a star jump --------------------------------------------------------------
+
+## Snapped pose to pose like everything he does: a quick crouch, then up in a
+## big star jump (arms and legs flung wide, grinning), then down with a squish.
+## Timeline (share of trick_time): star from, star until.
+const STAR := Vector2(0.14, 0.84)
+
+
+func _on_trick() -> void:
+	express("happy", trick_time)
+	_squash = 0.1
+
+
+func _trick_motion(_p: float) -> Transform3D:
+	return Transform3D.IDENTITY
+
+
+func _star_jump() -> void:
+	if trick < 0.0:
+		return
+	if trick >= STAR.x and trick < STAR.y:
+		_roll.position.y += 0.3 if trick < STAR.y - 0.15 else 0.16
+	elif trick >= STAR.y:
+		_roll.scale = Vector3(_roll.scale.x * 1.08, 0.86, 1.0)

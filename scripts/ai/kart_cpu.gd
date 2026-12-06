@@ -66,6 +66,8 @@ var _reverse_t := 0.0
 var _cant_t := 0.0
 ## After giving up on a drift, a moment before trying another.
 var _drift_cool := 0.0
+## Off a ramp: decided once per jump whether to trick (better drivers mostly do).
+var _trick_decided := false
 var _lane_base := 0.0
 var _lane_phase := 0.0
 var _lane_freq := 0.2
@@ -112,6 +114,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_i = line.nearest(kart.global_position, _i)
 	_rubber_band()
+	if kart.trick_window > 0.0 and kart.airborne:
+		if not _trick_decided:
+			_trick_decided = true
+			if _rng.randf() < lerpf(0.35, 0.95, _skill):
+				kart.do_trick()
+	else:
+		_trick_decided = false
 	_avoid_traffic(delta)
 
 	# Pure pursuit: aim at the line a bit ahead (further when faster).
@@ -211,18 +220,17 @@ func _physics_process(delta: float) -> void:
 
 	# Throttle: flat out (Binn sometimes can't be bothered).
 	kart.throttle = 1.0 if kart.blind_time <= 0.0 else 0.82
-	# Hairpin coming and not drifting? Lift a little so we don't run wide.
-	if not kart.drifting and absf(line.bend(_i, 0.0, 20.0)) > 1.3 and kart.speed > kart.max_speed * 0.8:
-		kart.throttle = 0.6
 	# A corner coming that's too tight to take at this speed (the sharp
 	# hallways)? Brake for it in time.
 	# Corners back to back (the station's square U) leave no room to settle
 	# between them: take them a little slower.
-	var turn_max := kart.handling * (0.9 if absf(line.bend(_i, 0.0, 30.0)) < 1.4 else 0.78)
+	# (Close to the kart's real limit, yaw = handling: skilled drivers cut it finer.)
+	var turn_max := kart.handling * lerpf(0.84, 0.92, _skill) * (1.0 if absf(line.bend(_i, 0.0, 30.0)) < 1.4 else 0.88)
 	var ahead := 0.0
 	var step := 0
 	while ahead < 42.0:
-		var c := absf(line.curvature[line.idx(_i + step)])
+		# (Averaged over ~10 m: a kink or a wiggle in the line is not a real corner.)
+		var c := line.curv_avg(_i + step)
 		if c > 0.001:
 			var v_ok := turn_max / c
 			if kart.speed > v_ok and kart.speed * kart.speed - v_ok * v_ok > 2.0 * 24.0 * ahead:
@@ -384,7 +392,7 @@ func _drive_drift(delta: float, want_turn: float) -> void:
 	# Just steer through it.
 	var tightest := 0.0
 	for s in int(18.0 / line.spacing):
-		tightest = maxf(tightest, absf(line.curvature[line.idx(_i + s)]))
+		tightest = maxf(tightest, line.curv_avg(_i + s))
 	var drift_fits := tightest * kart.speed / maxf(kart.handling, 0.1) < Kart.DRIFT_TURN_TIGHT * 0.85
 	# Start a drift for a big enough bend, once already turning in, if this
 	# driver fancies it.

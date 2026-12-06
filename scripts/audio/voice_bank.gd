@@ -21,7 +21,7 @@ const _PUSH := ["bingit/checkPush.ogg", -2.0]
 const _SWING := ["bingit/stickSwing.ogg", 6.0]
 const _SHOT := ["bingit/puckShoot.ogg", 12.0]
 const _CHEER := ["bingit/goalCheer.ogg", 1.0]
-const _COIN := ["bingit/coinGrab.ogg", 10.0]
+const _BOOM := ["bingit/bombExplode.ogg", -4.0]
 const _UNLOCK := ["bingit/achievementUnlocked.ogg", 4.0]
 
 const VOICES := {
@@ -35,8 +35,9 @@ const VOICES := {
 	"gobby": {"pitch": 0.88, "sfx": {
 		"hello": [_SWING], "select": [_SWING], "hit": [_CHECK], "bump": [_PUSH],
 		"attack": [_SWING], "boost": [_SWING], "win": [_CHEER], "lose": [_PUSH]}},
-	"drakos": {"pitch": 0.95, "sfx": {
-		"hello": [_COIN], "select": [_SHOT], "hit": [_CHECK], "bump": [_CHECK],
+	# Drakos is the hulking bruiser: everything lower and heavier, the bomb blast as his roar.
+	"drakos": {"pitch": 0.78, "sfx": {
+		"hello": [_CHECK], "select": [_BOOM], "hit": [_CHECK], "bump": [_CHECK],
 		"attack": [_SHOT], "boost": [_SHOT], "win": [_CHEER], "lose": [_CHECK]}},
 	# --- Project Echo: the guard's whistle, the alarm, duty chimes ---
 	"aero_guard": {"pitch": 1.0, "sfx": {
@@ -47,16 +48,16 @@ const VOICES := {
 	# --- Project Hop: Hop's recorded babble; Binn's synthesized one ---
 	"hop": {"pitch": 1.0, "babble": "hop", "babble_gain": 0.0, "variance": 0.07},
 	"binn": {"pitch": 1.0, "babble": "binn", "babble_gain": -1.0, "variance": 0.09},
-	# --- Project Seedling: the Captain's own voice lines, whistle, his sprouts ---
+	# --- Project Seedling: only the Captain himself (his grunts, his whistle), never his sprouts ---
 	"captain": {"pitch": 1.0, "sfx": {
-		"hello": [["captain/sprout_join_1.ogg", 0.0], ["captain/sprout_join_2.ogg", 0.0]],
-		"select": [["captain/whistle.ogg", 2.0]],
+		"hello": [["captain/whistle.ogg", 2.0]],
+		"select": [["captain/whistle_hold.ogg", 0.0]],
 		"hit": [["captain/captain_hurt_1.ogg", 0.0], ["captain/captain_hurt_2.ogg", 0.0], ["captain/captain_hurt_3.ogg", 0.0],
 			["captain/captain_hurt_4.ogg", 1.0], ["captain/captain_hurt_5.ogg", 0.0]],
 		"bump": [["captain/captain_hurt_2.ogg", -4.0], ["captain/captain_hurt_5.ogg", -4.0]],
 		"attack": [["captain/whistle.ogg", 2.0]],
-		"boost": [["captain/sprout_join_3.ogg", 0.0]],
-		"win": [["captain/stray_found_1.ogg", 2.0]],
+		"boost": [["captain/whistle.ogg", 2.0]],
+		"win": [["captain/whistle_hold.ogg", 0.0]],
 		"lose": [["captain/captain_down_1.ogg", 2.0], ["captain/captain_down_2.ogg", 2.0], ["captain/captain_down_3.ogg", 2.0]]}},
 	# --- Share Simulator: the goofy noises (nothing from its grown-up side) ---
 	"share_dude": {"pitch": 1.0, "sfx": {

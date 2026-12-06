@@ -33,8 +33,9 @@ const CY := 166.0
 
 ## View name -> yaw of the camera around him (0 = behind, 180 = in front).
 const VIEWS := {"back": 0.0, "back3q": 45.0, "side": 90.0, "front3q": 135.0, "front": 180.0}
-## Pose frames: "drive1"/"drive2" (engine jiggle), "cheer" (boost), "hurt" (spun out).
-const POSES := ["drive1", "drive2", "cheer", "hurt"]
+## Pose frames: "drive1"/"drive2" (engine jiggle), "cheer" (boost), "hurt" (spun out),
+## "star" (star jump: his ramp trick).
+const POSES := ["drive1", "drive2", "cheer", "hurt", "star"]
 
 var _a := 0.0   # radians
 var _items: Array = []   # [layer, svg]
@@ -110,8 +111,15 @@ func _draw(a: float, pose: String, expr := "neutral") -> String:
 	var tank_c := Vector3(0, 11, -47) + up
 	var tank_front := _p(tank_c).z > 0.0
 
-	# Legs: sat down, thighs forward into the kart's nose, boots at the pedals.
+	# Legs: sat down, thighs forward into the kart's nose, boots at the pedals
+	# (or, in the star jump, flung out wide).
 	for side: float in [-1.0, 1.0]:
+		if pose == "star":
+			var leg := Vector3(30 * side, -50, 8)
+			var foot := Vector3(46 * side, -72, 8)
+			_ellipsoid(12.0, leg, Vector3(10, 22, 10), SUIT if side > 0 else SUIT_D, 35.0 * side)
+			_ellipsoid(12.5, foot, Vector3(10, 9, 12), BOOT)
+			continue
 		var thigh := Vector3(17 * side, -34, 24)
 		var boot := Vector3(19 * side, -40, 50)
 		var near := _p(thigh).z > 0.0
@@ -124,6 +132,10 @@ func _draw(a: float, pose: String, expr := "neutral") -> String:
 		var r := Vector3(11, 11, 20)
 		var tilt := 0.0
 		match pose:
+			"star":   # flung out wide
+				c = Vector3(50 * side, 30, 2) + up
+				r = Vector3(11, 22, 11)
+				tilt = -58.0 * side
 			"cheer":
 				c = Vector3(42 * side, 36, 4) + up
 				r = Vector3(11, 22, 11)
@@ -184,7 +196,7 @@ func _draw(a: float, pose: String, expr := "neutral") -> String:
 ## hurt (spun-out) pose always has dizzy X eyes. He has no brows, so moods are
 ## in his eyelids (skin-coloured cuts across the eye) and his mouth.
 func _face(head_c: Vector3, pose: String, expr := "neutral") -> void:
-	if pose == "cheer":
+	if pose == "cheer" or pose == "star":
 		expr = "happy"
 	elif pose == "hurt":
 		expr = "dizzy"

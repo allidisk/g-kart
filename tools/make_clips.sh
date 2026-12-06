@@ -23,7 +23,9 @@ vs_race|150|300|8|960x540|--clip --autopilot --laps=3 --driver=gobby
 time_trial|120|300|8|960x540|--clip --mode=time_trial --autopilot --laps=3 --driver=drakos
 grand_prix|FINISH|300|8|960x540|--clip=attract --autopilot --laps=1 --driver=captain
 track_rink|240|300|8|960x540|--clip --autopilot --laps=3 --driver=blue_guy
-track_station|990|270|8|960x540|--clip --autopilot --laps=3 --driver=tingot --track=station"
+track_station|990|270|8|960x540|--clip --autopilot --laps=3 --driver=tingot --track=station
+track_seedling|780|330|8|960x540|--clip --autopilot --laps=3 --driver=captain --track=seedling
+track_heist|1110|330|8|960x540|--clip --autopilot --laps=2 --driver=captain --track=heist"
 
 echo "$CLIPS" | while IFS='|' read -r name start len q size opts; do
 	[ -z "$name" ] && continue

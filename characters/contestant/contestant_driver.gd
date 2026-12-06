@@ -19,6 +19,8 @@ var _ct_eyes: Array = []
 
 
 func _init() -> void:
+	cheer_time = 1.0
+	trick_time = 0.75
 	color = TEAL
 	height = 1.0
 	outline = 4.0
@@ -140,7 +142,9 @@ func _extras(_body: Node3D) -> void:
 
 func drive(state: Dictionary, delta: float) -> void:
 	super.drive(state, delta)
-	# Hands on the wheel; a fist pump on a boost; flailing when spun out.
+	# Hands on the wheel; a fist pump on a boost; flailing when spun out;
+	# arms flung up for his cheer.
+	var tada := _tada()
 	var grips := [] if kart_body == null else [kart_body.wheel_grip_l.global_position, kart_body.wheel_grip_r.global_position]
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
@@ -148,9 +152,17 @@ func drive(state: Dictionary, delta: float) -> void:
 		var target: Vector3 = grips[i] if not grips.is_empty() else global_transform * Vector3(side * 0.18, 0.25, -0.45)
 		if state.spinning:
 			target = sh + global_basis * Vector3(side * 0.22, 0.36 + sin(t * 18.0 + i) * 0.08, 0.0)
+		elif side > 0.0 and trick >= 0.0:   # (trick: up... and SLAM)
+			var high := sh + global_basis * Vector3(0.04, 0.46, -0.12)
+			var hand := high.lerp(_button_top(), smoothstep(SLAM.x, SLAM.y, trick))
+			target = target.lerp(hand, smoothstep(0.0, 0.15, trick) * (1.0 - smoothstep(SLAM.z, 1.0, trick)))
+		elif tada > 0.0:   # "Ta-da!": both arms flung up and out, jazz hands
+			var up := sh + global_basis * Vector3(side * 0.3, 0.36 + sin(t * 30.0 + i) * 0.02, -0.06)
+			target = target.lerp(up, tada)
 		elif state.boosting and side > 0.0:
 			target = sh + global_basis * Vector3(0.08, 0.4, -0.05)
 		_arms[i].reach(sh, target, global_basis * Vector3(side, -0.6, 0.35))
+	_press_button()
 	# Dizzy spirals spin.
 	for e: Dictionary in _ct_eyes:
 		(e["shapes"]["spiral"] as Node3D).rotation.z = t * 8.0 * float(e["side"])
@@ -166,3 +178,69 @@ func _add_legs(_mat: Material) -> void:
 		_root.add_child(leg)
 		Toon.add(leg, Toon.capsule(0.07, 0.36), leg_mat, Transform3D(Basis(Vector3.RIGHT, PI * 0.5 - 0.25), Vector3(0, 0.0, -0.15)))
 		Toon.add(leg, Toon.soft_box(Vector3(0.14, 0.1, 0.2), 4.0), shoe, Transform3D(Basis(), Vector3(0, -0.06, -0.34)))
+
+
+# --- Cheer: a game-show spin and "ta-da!" ---------------------------------------------
+
+## Spins round once with his arms flung up, landing facing forward on a big
+## "ta-da!" like he's just been revealed behind door number one.
+func _cheer_motion(p: float) -> Transform3D:
+	var k := smoothstep(0.0, 0.7, p)
+	return spin_about(Vector3(0, 0.5, 0), Basis(Vector3.UP, TAU * k))
+
+
+func _tada() -> float:
+	if cheer < 0.0:
+		return 0.0
+	return smoothstep(0.0, 0.12, cheer) * (1.0 - smoothstep(0.88, 1.0, cheer))
+
+
+# --- Trick: the buzzer slam -------------------------------------------------------------
+
+## He knows this one! Hand up high... and SLAM on the big red button on his
+## kart's nose: the button squishes down with Tingot Clicker's own click, and
+## "ding!" Timeline (share of trick_time): slam starts, hand hits, hand lifts.
+const SLAM := Vector3(0.32, 0.42, 0.8)
+var _slammed := false
+var _dome: Node3D
+var _dome_scale := Vector3.ONE
+
+
+func _on_trick() -> void:
+	express("excited", trick_time + 0.2)
+	_slammed = false
+	if _dome == null and kart_body:
+		_dome = kart_body.find_child("Dome", true, false) as Node3D
+		if _dome:
+			_dome_scale = _dome.scale
+
+
+## Where his hand lands: the top of the big button (or the dash, in a kart
+## without one).
+func _button_top() -> Vector3:
+	if _dome:
+		return _dome.global_position + _dome.global_basis.y.normalized() * 0.2
+	return global_transform * Vector3(0.05, 0.3, -0.7)
+
+
+func _trick_pose(p: float) -> Dictionary:
+	var lunge := smoothstep(SLAM.x, SLAM.y, p) * (1.0 - smoothstep(SLAM.z, 1.0, p))
+	return {"squash": 0.1 - 0.25 * lunge, "bend": Vector2(0.06 * lunge, -0.25 * lunge), "eye": 1.5}
+
+
+func _trick_motion(_p: float) -> Transform3D:
+	return Transform3D.IDENTITY
+
+
+## The button squishes down under his hand and springs back up.
+func _press_button() -> void:
+	if trick < 0.0:
+		return
+	if not _slammed and trick >= SLAM.y:
+		_slammed = true
+		_squash_v -= 5.0
+		Sfx.at(self, "trick_buzzer")
+		Sfx.at(self, "trick_ding")
+	if _dome:
+		var down := smoothstep(SLAM.y - 0.03, SLAM.y, trick) * (1.0 - smoothstep(SLAM.z - 0.1, SLAM.z + 0.05, trick))
+		_dome.scale = _dome_scale * Vector3(1.0 + 0.08 * down, 1.0 - 0.45 * down, 1.0 + 0.08 * down)

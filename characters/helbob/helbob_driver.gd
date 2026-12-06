@@ -195,11 +195,16 @@ func drive(state: Dictionary, delta: float) -> void:
 	_update_arms(state)
 	_update_lids(delta)
 	# Legs dangle and wiggle lazily; they flail when he's spun out.
+	var tuck := _tuck()
+	var star := _star()
 	var speed := 2.5 + (9.0 if state.spinning else 0.0) + (3.0 if state.boosting else 0.0)
 	for i in _legs.size():
 		var l := _legs[i]
-		l.rotation.x = -0.9 + sin(t * speed + i * 1.3) * 0.12 + (0.5 if state.airborne else 0.0)
+		l.rotation.x = -0.9 + sin(t * speed + i * 1.3) * 0.12 + (0.5 if state.airborne else 0.0) * (1.0 - tuck) - tuck * 0.75
 		l.rotation.z = sin(t * speed * 0.7 + i * 2.1) * 0.15
+		# Trick: legs flung wide (and out of the dangle).
+		l.rotation.x = lerpf(l.rotation.x, -0.35, star)
+		l.rotation.z += (1.0 if i == 0 else -1.0) * -0.9 * star
 
 
 ## Arms: the outer curly limbs. Rebuilt each frame as a tube that swings out
@@ -208,6 +213,8 @@ func _ready() -> void:
 	super._ready()
 	# He's short: sit him up higher so his face (and mouth) clears the wheel.
 	position.y = SEAT_LIFT
+	cheer_time = 0.85
+	trick_time = 0.8
 	var mat := Toon.mat(GREEN, 3.0, 0.0, 0.0, 0.0)
 	for side: float in [-1.0, 1.0]:
 		var sh := Node3D.new()
@@ -226,7 +233,14 @@ func _update_arms(state: Dictionary) -> void:
 		var s := to_local(_shoulders[i].global_position)
 		var g: Vector3 = to_local(grips[i]) if not grips.is_empty() else Vector3(side * 0.18, 0.25, -0.45)
 		var wave := sin(t * 2.2 + i * 1.7) * 0.012
-		if state.spinning:
+		# Cannonball: arms wrapped round his tucked-up legs.
+		var hug := _tuck() > 0.4
+		var spread := _star() > 0.4
+		if spread:   # Starfish: flung straight out to the sides.
+			g = s + Vector3(side * 0.4, 0.3, 0.06)
+		elif hug:
+			g = s + Vector3(-side * 0.05, -0.06, -0.15)
+		elif state.spinning:
 			g = s + Vector3(side * 0.22, 0.3 + sin(t * 18.0 + i) * 0.08, 0.05)
 		var out := Vector3(side, 0, 0)
 		var ctrl := PackedVector3Array([
@@ -235,7 +249,7 @@ func _update_arms(state: Dictionary) -> void:
 			s.lerp(g, 0.5) + out * 0.08 + Vector3(0, -0.04 + wave, 0),
 			g + out * 0.05 + Vector3(0, -0.02, 0.02),
 		])
-		if not state.spinning:
+		if not state.spinning and not hug and not spread:
 			# Curl over the top of the grip and back under it.
 			ctrl.append_array(PackedVector3Array([
 				g + out * 0.01 + Vector3(0, 0.035, 0),
@@ -249,3 +263,40 @@ func _update_arms(state: Dictionary) -> void:
 		for k in path.size():
 			radii.append(0.026 if k < path.size() - 1 else 0.012)
 		_arm_meshes[i].mesh = Toon.sweep(path, radii, 10)
+
+
+# --- Cheer: a cannonball front flip -------------------------------------------------
+
+## Tucks into a cannonball (arms round his legs) and front-flips.
+func _cheer_motion(p: float) -> Transform3D:
+	var k := smoothstep(0.0, 1.0, p)
+	# (Bounced up out of the seat so the roll clears the kart.)
+	var lift := Transform3D(Basis(), Vector3(0, sin(p * PI) * 0.4, 0))
+	return lift * spin_about(Vector3(0, 0.3, 0), Basis(Vector3.RIGHT, -TAU * k))
+
+
+## 1 while he's tucked up for the cheer.
+func _tuck() -> float:
+	if cheer < 0.0:
+		return 0.0
+	return smoothstep(0.0, 0.12, cheer) * (1.0 - smoothstep(0.85, 1.0, cheer))
+
+
+# --- Trick: the starfish ----------------------------------------------------------------
+
+## All four limbs flung out wide, eyes wide, a little hang in the air: the
+## opposite of his cannonball.
+func _star() -> float:
+	if trick < 0.0:
+		return 0.0
+	return smoothstep(0.0, 0.15, trick) * (1.0 - smoothstep(0.8, 1.0, trick))
+
+
+func _trick_pose(_p: float) -> Dictionary:
+	return {"squash": 0.12 * _star(), "wide": 0.15 * _star(), "eye": 1.5}
+
+
+func _trick_motion(p: float) -> Transform3D:
+	var up := sin(p * PI) * 0.3   # (high enough that his flung-out legs clear the kart)
+	var wobble := sin(p * TAU * 2.0) * 0.08 * _star()
+	return Transform3D(Basis(Vector3.FORWARD, wobble), Vector3(0, up, 0))

@@ -41,7 +41,8 @@ const NAPKIN := [
 	[860, 1266, 0, "report"],
 	[960, 1292, 0, "report"],
 	[1060, 1262, 0, "report"],
-	[1150, 1290, 0, "report"],
+	[1128, 1287, 0, "report"],   # (the drawing's V corner at 1150,1290, split in two:
+	[1172, 1273, 0, "report"],   #  at full width its inside edge pinched to a point)
 	[1207, 1235, 0, "report"],
 	[1212, 1130, 0, "report"],
 	[1206, 1000, 0, "report"],

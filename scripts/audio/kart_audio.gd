@@ -62,6 +62,7 @@ func _loop(file: String, db: float) -> AudioStreamPlayer3D:
 	p.max_distance = Sfx.MAX_DISTANCE * 0.7
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	p.volume_db = db + _gain
+	p.bus = Settings.SFX_BUS
 	add_child(p)
 	return p
 
@@ -115,6 +116,8 @@ func _on_event(e: String) -> void:
 			_once("hop", 0.15)
 		"land":
 			_once("land", 0.25)
+		"trick":
+			Sfx.at(self, "trick", 0.0 if loud else CPU_SHOTS_DB, 1.0, true)
 		"tier_up":
 			Sfx.at(self, "tier_up", 0.0 if loud else CPU_SHOTS_DB, TIER_PITCH[kart.drift_tier], true)
 		"wall":

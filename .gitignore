@@ -9,6 +9,16 @@
 /channel_g_studios.png*
 /expression_sheet.png*
 /station_clip_preview.png*
+/gp_preview.png*
 
 # Downloaded sound-pack zips (already unpacked next to them)
 /audio/sfx/*.zip
+/seedling_preview.png
+/heist_preview_*.png
+
+# Exported builds (shipped as GitHub release zips)
+/build/
+
+# Root-level preview screenshots and their imports
+/*.png.import
+/_ui_*.png

@@ -72,6 +72,8 @@ func _ready() -> void:
 		_bone[bone_name] = idx
 		_rest[idx] = _skeleton.get_bone_rest(idx)
 	_arm_length = (_rest[_bone["Forearm.L"]] as Transform3D).origin.length()
+	cheer_time = 1.6
+	trick_time = 0.9
 
 
 func drive(state: Dictionary, delta: float) -> void:
@@ -122,6 +124,13 @@ func _update_pose() -> void:
 	var root := _bone["Root"] as int
 	g[root] = _rest[root]
 	var lean := _lean + sin(t * 2.2) * deg_to_rad(1.5) + _jolt * 0.08 - _act.x
+	var chill := _chill()
+	# Cheer: lies right back and has a good laugh (his laugh from Share
+	# Simulator: shoulders bouncing, head thrown back, hands on his belly).
+	lean = lerpf(lean, deg_to_rad(-42.0) + sin(t * 24.0) * deg_to_rad(5.0), chill)
+	# Trick: kicks back for a second, hands behind his head. No big deal.
+	var lazy := _lazy()
+	lean = lerpf(lean, deg_to_rad(-26.0), lazy)
 	_aim("Spine", g, Vector3(_side, cos(lean), -sin(lean)))  # leans into turns (+X = his right)
 	_follow("Neck", g)
 	var head := _bone["Head"] as int
@@ -129,6 +138,10 @@ func _update_pose() -> void:
 	var yaw := -_look + (sin(t * 23.0) * 0.4 * _flail)
 	var pitch := _pitch + _jolt * -0.15 - _act.y
 	var roll := _side * 0.6 + _act.z
+	pitch = lerpf(pitch, 0.3 + sin(t * 24.0 + 0.6) * 0.08, chill)
+	yaw *= 1.0 - chill
+	pitch = lerpf(pitch, 0.18, lazy)
+	yaw *= 1.0 - lazy
 	match expression:
 		"angry":  # cross head shake
 			yaw += sin(t * 26.0) * 0.2
@@ -144,6 +157,8 @@ func _update_pose() -> void:
 	for side: float in [-1.0, 1.0]:
 		var sfx := ".L" if side < 0 else ".R"
 		var kick := _kick * (0.35 + 0.15 * sin(t * 18.0 + side))
+		kick = lerpf(kick, 0.22, chill)  # (feet up, relaxing)
+		kick = lerpf(kick, 0.12, lazy)
 		_aim("Thigh" + sfx, g, Vector3(0.14 * side, 0.08 + kick, -1.0))
 		_aim("Shin" + sfx, g, Vector3(0.05 * side, -0.45 + kick * 0.6, -1.0))
 
@@ -161,7 +176,10 @@ func _update_pose() -> void:
 		if _flail > 0.05:
 			var up := Vector3(0.45 * side, 2.0 + sin(t * 17.0 + side) * 0.15, -0.1)
 			hand = hand.lerp(up, _flail)
-		_arm_ik(sfx, g, hand, Vector3(side, -0.8, 0.3).normalized())
+		hand = hand.lerp(Vector3(0.12 * side, 0.98, -0.22), chill)  # clutching his belly
+		hand = hand.lerp(Vector3(0.1 * side, 1.74, 0.14), lazy)   # (laced behind his head)
+		var pole := Vector3(side, -0.8, 0.3).lerp(Vector3(side, 0.4, -0.3), lazy).normalized()
+		_arm_ik(sfx, g, hand, pole)
 	_apply(g)
 	# Pops up in his seat (shocked, excited) or sinks into it (sad).
 	_model.position.y = -1.0 * SCALE + _act.w * 0.07
@@ -203,3 +221,30 @@ func _apply(g: Dictionary) -> void:
 		var local: Transform3D = g[idx] if parent < 0 else (g[parent] as Transform3D).affine_inverse() * g[idx]
 		_skeleton.set_bone_pose_position(idx, local.origin)
 		_skeleton.set_bone_pose_rotation(idx, local.basis.get_rotation_quaternion())
+
+
+## How far into the cheer's lie-back he is (0 sat up driving, 1 lying back).
+func _chill() -> float:
+	if cheer < 0.0:
+		return 0.0
+	return smoothstep(0.0, 0.18, cheer) * (1.0 - smoothstep(0.82, 1.0, cheer))
+
+
+## No flip: he just lies back where he sits.
+func _cheer_motion(_p: float) -> Transform3D:
+	return Transform3D.IDENTITY
+
+
+func _on_cheer() -> void:
+	express("happy", cheer_time + 0.3)
+
+
+## Trick: the lazy lean. How far he's kicked back (0..1).
+func _lazy() -> float:
+	if trick < 0.0:
+		return 0.0
+	return smoothstep(0.0, 0.2, trick) * (1.0 - smoothstep(0.8, 1.0, trick))
+
+
+func _trick_motion(_p: float) -> Transform3D:
+	return Transform3D.IDENTITY

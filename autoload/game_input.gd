@@ -3,9 +3,10 @@ extends Node
 ## controller from the first run.
 ##
 ## Keyboard: W/Up accelerate, S/Down brake/reverse, A/D or Left/Right steer,
-##           Space or Shift hop/drift, E or Ctrl use item, Q look back, F1 swap driver.
+##           Space or Shift hop/drift, E or Ctrl use item, Q look back, F1 swap driver, R reset kart,
+##           Esc or P pause.
 ## Controller: A / RT accelerate, B / LT brake, left stick or D-pad steer,
-##             RB hop/drift, LB use item, X or Y look back, Back swap driver.
+##             RB hop/drift, LB use item, X or Y look back, Back reset kart, Start pause.
 ##             Menus: A confirm, B back, D-pad or left stick to move.
 
 const DEADZONE := 0.2
@@ -20,6 +21,7 @@ const KEYS := {
 	"look_back": [KEY_Q],
 	"swap_driver": [KEY_F1],
 	"reset_kart": [KEY_R],
+	"pause": [KEY_ESCAPE, KEY_P],
 }
 
 const BUTTONS := {
@@ -30,8 +32,8 @@ const BUTTONS := {
 	"drift": [JOY_BUTTON_RIGHT_SHOULDER],
 	"use_item": [JOY_BUTTON_LEFT_SHOULDER],
 	"look_back": [JOY_BUTTON_X, JOY_BUTTON_Y],
-	"swap_driver": [JOY_BUTTON_BACK],
-	"reset_kart": [JOY_BUTTON_START],
+	"reset_kart": [JOY_BUTTON_BACK],
+	"pause": [JOY_BUTTON_START],
 }
 
 ## Menus move with the ui_* actions only (A on a controller is also "accelerate",

@@ -6,11 +6,13 @@ extends RefCounted
 ## Character id the player drives ("" = the first in the roster).
 static var driver := ""
 static var difficulty := "normal"
-static var laps := 3
+## Engine class for Grand Prix and VS Race (50, 100 or 150; see Kart.CLASSES).
+static var cc := 100
 ## "vs" (VS Race) or "time_trial".
 static var mode := "vs"
 ## Track id (see TrackList).
 static var track := "rink"
+## (Laps are set per track: TrackList.laps.)
 ## Kart builds the player has made, per driver id (KartParts ids). A driver
 ## with no entry drives their signature build.
 static var builds := {}
