@@ -19,6 +19,8 @@ const PLACE_NAMES := ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9
 ## Where the player starts on the grid (0 = pole).
 const PLAYER_SLOT := 7
 const COUNTDOWN := 3.0
+## Seconds a kart must stay out of bounds before it is rescued.
+const OOB_GRACE := 0.4
 ## Start boost: when you started holding accelerate, in seconds before GO.
 ## Press it right as the "2" appears (2 s before GO; a moment after allows for
 ## reaction time) = great start (big boost). A bit late, or a hair early =
@@ -518,8 +520,10 @@ func _track_progress() -> void:
 		var d: Dictionary = info[k]
 		var off := _offset(k)
 		var was: float = d.offset
+		if track.is_open():
+			_open_progress(k, d, off)
 		# Crossing the start line forwards (or backwards, to stop cheating).
-		if was > length * 0.75 and off < length * 0.25:
+		elif was > length * 0.75 and off < length * 0.25:
 			d.lap += 1
 			if k == player and d.lap >= 2:
 				lap_times.append(race_time - _lap_start)
@@ -533,13 +537,65 @@ func _track_progress() -> void:
 		elif was < length * 0.25 and off > length * 0.75:
 			d.lap -= 1
 		d.offset = off
-		d.progress = d.lap * length + off
+		d.progress = track.open_unwrap(off) if track.is_open() else d.lap * length + off
 		# Tuning log: who's still out there long after the winner.
 		if _finish_order.size() > 0 and d.finish < 0.0 and Engine.get_physics_frames() % 600 == 0 and _args().has("racelog"):
 			print("LATE %s lap=%d off=%.0f pos=%s v=%.1f" % [(k.get_meta("def") as CharacterDef).id, d.lap, off, k.global_position.round(), k.speed])
+		# Out of bounds (tracks that set fall_limit / stray_limit): landed well
+		# below the road (fell off something), or wandered far from it.
+		if not k.remote and k.rescue_time <= 0.0 and state != "countdown":
+			_out_of_bounds(k, d, off)
 		# Respawn point follows you round (R puts you back on the track).
 		if Engine.get_physics_frames() % 30 == 0 and not k.airborne and k.spin_time <= 0.0 and state != "countdown":
 			k.spawn_transform = track.transform_at(off)
+
+
+## Out of bounds: rescue a kart that has landed more than track.fall_limit
+## below the road (not over a jump's gap), or stayed more than
+## track.stray_limit from it, for a moment.
+func _out_of_bounds(k: Kart, d: Dictionary, off: float) -> void:
+	var dt := get_physics_process_delta_time()
+	var bad := false
+	var road := track.point_at(off)
+	var here := track.to_local(k.global_position)
+	var i := int(fposmod(off, track.length()) / track.length() * track.points.size()) % track.points.size()
+	if track.fall_limit > 0.0 and not k.airborne and not track.is_gap(i) and here.y < road.y - track.fall_limit:
+		bad = true
+	if track.stray_limit > 0.0 and Vector2(here.x - road.x, here.z - road.z).length() > track.stray_limit:
+		bad = true
+	d.oob = float(d.get("oob", 0.0)) + dt if bad else 0.0
+	if float(d.oob) > OOB_GRACE:
+		d.oob = 0.0
+		if _args().has("racelog"):
+			print("RESCUE %6.2f %s at %s off=%.0f" % [race_time, (k.get_meta("def") as CharacterDef).id, k.global_position.round(), off])
+		k.rescue()
+
+
+## Point-to-point tracks: the laps are gates down the run. Passing one counts
+## as crossing the line (lap times, the lap/final-lap calls); the last one is
+## the finish. Backing up past a gate takes the lap away again.
+func _open_progress(k: Kart, d: Dictionary, off: float) -> void:
+	var u := track.open_unwrap(off)
+	var now := 0
+	if u >= track.open_finish:
+		now = laps + 1
+	elif u >= 0.0:
+		now = mini(1 + int(u / (track.open_finish / laps)), laps)
+	while d.lap < now:
+		d.lap += 1
+		if k == player and d.lap >= 2:
+			lap_times.append(race_time - _lap_start)
+			_lap_start = race_time
+			if d.lap < laps:
+				Sfx.ui("lap")
+			elif d.lap == laps:
+				Sfx.ui("final_lap")
+		if d.lap > laps and d.finish < 0.0 and (not online or Online.is_host()):
+			_finish(k)
+	if now < d.lap and d.finish < 0.0:
+		d.lap = now
+	if Engine.get_physics_frames() % 600 == 0 and _args().has("racelog"):
+		print("RUN %-11s lap=%d at=%.0f/%.0f pos=%s v=%.1f t=%.0f" % [(k.get_meta("def") as CharacterDef).id, d.lap, u, track.open_finish, k.global_position.round(), k.speed, race_time])
 
 
 func _finish(k: Kart, at := -1.0) -> void:
@@ -561,10 +617,19 @@ func _finish(k: Kart, at := -1.0) -> void:
 		for c in k.get_children():
 			if c is KartPlayerInput:
 				c.queue_free()
-		if not k.get_children().any(func(c: Node) -> bool: return c is KartCPU):
+		if not k.get_children().any(func(c: Node) -> bool: return c is KartCPU) and not track.is_open():
 			var cpu := _make_cpu((k.get_meta("def") as CharacterDef).id)
 			cpu.others = karts
 			k.add_child(cpu)
+	# Point-to-point tracks: no victory lap; park in your own spot instead.
+	if track.is_open() and not k.remote:
+		for c in k.get_children():
+			if c is KartCPU or c is KartPlayerInput:
+				c.queue_free()
+		var park := KartPark.new()
+		park.name = "Park"
+		park.target = track.global_transform * track.park_spot(_finish_order.size() - 1)
+		k.add_child(park)
 	k.driver.express("happy" if _finish_order.size() <= 3 else "sad", 4.0)
 	k.voice.say("win" if _finish_order.size() <= 3 or time_trial else "lose")
 	if _args().has("racelog"):

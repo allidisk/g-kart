@@ -29,6 +29,13 @@ var _pointer_shown := false
 var _pointer_tween: Tween
 var _click := 0.0
 var _mouths := {}   # shape -> Node3D
+## A posed photo (tools/gen_billboards: his ads), used while he floats. Empty =
+## his usual smug float. Keys (all optional): expr (his expression instead
+## of smug), lean (how far back he lounges, radians), nod (0..1 of his
+## looking-down-his-nose tip), hands ([left, right] targets relative to his
+## shoulders, in his leaned body's space), pointer (bool: hold it up),
+## cock (bool: one brow cocked up, as in his smug float).
+var ad_pose := {}
 ## Which mouth each expression uses.
 const MOUTH_FOR := {"neutral": "smirk", "determined": "smirk", "smug": "smug", "happy": "grin", "excited": "open",
 	"angry": "gritted", "wince": "gritted", "shocked": "o", "dizzy": "wavy", "sad": "frown"}
@@ -204,7 +211,7 @@ func drive(state: Dictionary, delta: float) -> void:
 	# (His routine floats him up early, so the pose uses whichever is up.)
 	var pose := maxf(_float, _cheer_fly())
 	if pose > 0.3:
-		forced_expression = "smug"
+		forced_expression = str(ad_pose.get("expr", "smug"))
 		_forced_smug = true
 	elif _forced_smug:
 		forced_expression = ""
@@ -218,7 +225,7 @@ func drive(state: Dictionary, delta: float) -> void:
 	pose = maxf(_float, _cheer_fly())
 	# While lounging back, tip his head forward at the neck so he looks down
 	# his nose at everyone (every head rider pivots together, face intact).
-	var nod := ease(pose, -2.0) * 0.38
+	var nod := ease(pose, -2.0) * 0.38 * float(ad_pose.get("nod", 1.0))
 	if nod > 0.0:
 		var neck := Vector3(0, NECK_Y * height, 0)
 		var tip := Basis(Vector3.RIGHT, -nod)
@@ -230,14 +237,14 @@ func drive(state: Dictionary, delta: float) -> void:
 	# Extra smug: eyes looking down his nose at you...
 	if nod > 0.0:
 		for p in _pupils:
-			p.rotation.x = -0.45 * pose
+			p.rotation.x = -0.45 * pose * float(ad_pose.get("nod", 1.0))
 	# ...brows brought forward out of his tipped-back cloud, one cocked up.
 	if pose > 0.3:
 		for b: Array in brows:
 			var n: Node3D = b[0]
 			n.position.y += 0.05 * pose   # up, clear of the eyes (they sit above them, never across)
 			n.position.z -= 0.06 * pose
-			if float(b[1]) < 0.0:
+			if float(b[1]) < 0.0 and bool(ad_pose.get("cock", true)):
 				n.position.y += 0.035 * pose
 				n.rotation.z -= 0.3 * pose
 	for e: String in state.events:
@@ -249,11 +256,11 @@ func drive(state: Dictionary, delta: float) -> void:
 	# victory pose, and pops away again otherwise. (His cheer works it by hand.)
 	var twirling := _cheer_pointer()
 	if not twirling:
-		_set_pointer(_click > 0.0)
+		_set_pointer(_click > 0.0 or bool(ad_pose.get("pointer", false)))
 	var up := ease(pose, -2.0)
 	_root.position.y = -0.08 + up * (0.6 + sin(t * 2.2) * 0.05)
 	# Lounging back in mid-air like it's an armchair (top tips toward +Z, behind).
-	_root.rotation.x = up * (0.62 + sin(t * 1.3) * 0.04)
+	_root.rotation.x = up * (float(ad_pose.get("lean", 0.62)) + sin(t * 1.3) * 0.04)
 	_legs.visible = pose < 0.5
 	_cross.visible = not _legs.visible
 	if pose > 0.5:
@@ -263,7 +270,9 @@ func drive(state: Dictionary, delta: float) -> void:
 			# (Relative to his leaned-back body, so the pose leans with him.)
 			var lean := _root.global_basis.orthonormalized()
 			var target := sh + lean * (Vector3(0.14, 0.45, -0.12) if side > 0.0 else Vector3(-0.3, -0.12, -0.08))
-			if side > 0.0:
+			if ad_pose.has("hands"):
+				target = sh + lean * (ad_pose.hands[i] as Vector3)
+			elif side > 0.0:
 				target += lean * Vector3(0, sin(t * 6.0) * 0.04, 0)   # clicking away
 			_arms[i].reach(sh, target, global_basis * Vector3(side, -0.6, 0.35))
 		return

@@ -23,6 +23,18 @@ var rights: PackedVector3Array = []
 var walls: PackedInt32Array = []
 var curve: Curve3D
 
+## Point-to-point tracks (one run, never loops): the finish line's offset
+## (metres from the start line). The laps are gates splitting 0..open_finish
+## evenly. The curve still closes, but the stretch from open_end (the end of
+## the run-out past the finish) back round to the grid is hidden: no road,
+## never driven. -1 = an ordinary loop.
+var open_finish := -1.0
+var open_end := -1.0
+## Out of bounds (see Race._out_of_bounds): landing more than fall_limit
+## metres below the road gets you rescued, and so does straying more than
+## stray_limit metres from it. -1 = off (most tracks: walls keep you in).
+var fall_limit := -1.0
+var stray_limit := -1.0
 var _ramps: Array = []
 var _pads: Array = []
 
@@ -98,6 +110,32 @@ func closest_offset(local: Vector3, hint := -1.0) -> float:
 
 func length() -> float:
 	return curve.get_baked_length()
+
+
+func is_open() -> bool:
+	return open_finish > 0.0
+
+
+## Open tracks: an offset as metres down the run (the grid, behind the start
+## line on the far end of the closed curve, comes out negative).
+func open_unwrap(off: float) -> float:
+	return off - length() if off > open_end else off
+
+
+## Open tracks: where the n-th finisher parks (track-local), three across in
+## rows down the run-out past the finish line (winners furthest in, so later
+## finishers never have to squeeze past anyone parked).
+func park_spot(n: int) -> Vector3:
+	var off := open_finish + 45.0 + maxf(3.0 - floorf(n / 3.0), 0.0) * 9.0
+	return point_at(off, (n % 3 - 1) * 5.5)
+
+
+## Sample i belongs on the minimap (open tracks hide their return stretch).
+func on_map(i: int) -> bool:
+	if not is_open():
+		return true
+	var o := float(i) / points.size() * length()
+	return o <= open_end or o >= length() - 120.0
 
 
 ## Point on the centre line `offset` metres from the start, moved `lane` metres right.
@@ -416,7 +454,7 @@ func _build_pad(offset: float, lane: float) -> void:
 		root.add_child(arrow)
 		for s: float in [-1.0, 1.0]:
 			Toon.add(arrow, Toon.box(Vector3(1.4, 0.03, 0.3)), glow,
-				Transform3D(Basis(Vector3.UP, s * 0.6), Vector3(s * 0.5, 0, 0)))
+				Transform3D(Basis(Vector3.UP, -s * 0.6), Vector3(s * 0.5, 0, 0)))   # (tip forward, -Z)
 	var area := Area3D.new()
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()

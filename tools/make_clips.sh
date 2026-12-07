@@ -25,7 +25,10 @@ grand_prix|FINISH|300|8|960x540|--clip=attract --autopilot --laps=1 --driver=cap
 track_rink|240|300|8|960x540|--clip --autopilot --laps=3 --driver=blue_guy
 track_station|990|270|8|960x540|--clip --autopilot --laps=3 --driver=tingot --track=station
 track_seedling|780|330|8|960x540|--clip --autopilot --laps=3 --driver=captain --track=seedling
-track_heist|1110|330|8|960x540|--clip --autopilot --laps=2 --driver=captain --track=heist"
+track_heist|1110|330|8|960x540|--clip --autopilot --laps=2 --driver=captain --track=heist
+track_carpet|560|330|8|960x540|--clip --autopilot --laps=3 --driver=tingot --track=carpet
+track_mountain|690|330|8|960x540|--clip --autopilot --laps=3 --driver=orange_guy --track=mountain
+track_house|180|330|8|960x540|--clip --autopilot --laps=3 --driver=hop --track=house"
 
 echo "$CLIPS" | while IFS='|' read -r name start len q size opts; do
 	[ -z "$name" ] && continue

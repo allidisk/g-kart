@@ -66,6 +66,10 @@ var steer := 0.0
 var drift_held := false
 ## Held in place (race countdown): engine revs but the kart doesn't move.
 var frozen := false
+## Being rescued after falling off the track (seconds left): the kart is
+## gone in a puff, then drops back onto the road at its spawn point.
+var rescue_time := 0.0
+var _rescue_layers := Vector2i(1, 1)
 
 var speed := 0.0
 var heading := 0.0
@@ -90,6 +94,8 @@ const SLOWMO := 0.4
 ## Launched (a launch pad): gravity is this share of normal until it lands.
 var float_time := 0.0
 const FLOAT_GRAVITY := 0.35
+## Seconds a rescued kart is gone before it drops back onto the road.
+const RESCUE_TIME := 0.9
 ## Crossed the line.
 var finished := false
 ## Placed well enough to celebrate (top three, or any time-trial finish):
@@ -426,6 +432,15 @@ func respawn() -> void:
 func _physics_process(delta: float) -> void:
 	if remote:
 		_puppet(delta)
+		return
+	if rescue_time > 0.0:
+		rescue_time -= delta
+		if rescue_time <= 0.0:
+			respawn()
+			global_position += Vector3.UP * 1.5
+			visual.visible = true
+			collision_layer = _rescue_layers.x
+			_puff()
 		return
 	# Slow-Mo Replay: this kart's clock runs slow (timers, steering, speed).
 	var time_scale := 1.0
@@ -785,3 +800,55 @@ func _make_particles() -> void:
 		f.mesh = mesh
 		m.add_child(f)
 		_flames.append(f)
+
+
+## Off the track for good (fell off, or strayed far): vanish in a puff,
+## then drop back onto the road a moment later (see rescue_time).
+func rescue() -> void:
+	if remote or rescue_time > 0.0:
+		return
+	_puff()
+	visual.visible = false
+	rescue_time = RESCUE_TIME
+	_rescue_layers = Vector2i(collision_layer, collision_mask)
+	collision_layer = 0   # (gone: nothing bumps into it meanwhile)
+	speed = 0.0
+	velocity = Vector3.ZERO
+	drifting = false
+	_event("spin")
+
+
+func _puff() -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = 24
+	p.lifetime = 0.7
+	p.spread = 180.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 4.5
+	p.damping_min = 4.0
+	p.damping_max = 6.0
+	p.gravity = Vector3(0, 1.0, 0)
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.9))
+	grad.set_color(1, Color(1, 1, 1, 0.0))
+	p.color_ramp = grad
+	var q := SphereMesh.new()
+	q.radius = 0.35
+	q.height = 0.7
+	q.radial_segments = 8
+	q.rings = 4
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	q.material = m
+	p.mesh = q
+	p.top_level = true
+	add_child(p)
+	p.global_position = global_position + Vector3.UP * 0.6
+	p.emitting = true
+	p.finished.connect(p.queue_free)

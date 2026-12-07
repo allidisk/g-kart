@@ -17,6 +17,9 @@ extends Node3D
 
 const ROULETTE := 1.6
 const PICKUP_RADIUS := 1.7
+## Touch checks ignore anything more than this far above or below (m):
+## different levels of a multi-level track.
+const LEVEL_GAP := 4.0
 
 ## Spikeball: speed (m/s), wall bounces it lasts, how long a hit spins you.
 const SPIKE_SPEED := 42.0
@@ -167,7 +170,7 @@ func _physics_process(delta: float) -> void:
 			c.owner_kart = k
 			add_child(c)
 			var side := _flat_forward(k).cross(Vector3.UP)
-			c.global_position = k.global_position - _flat_forward(k) * 1.8 + side * _rng.randf_range(-0.7, 0.7) + Vector3.UP * 0.06
+			c.global_position = ground_below(k.global_position - _flat_forward(k) * 1.8 + side * _rng.randf_range(-0.7, 0.7)) + Vector3.UP * 0.06
 			if tr[0] <= 0:
 				_chip_trails.erase(k)
 
@@ -216,7 +219,7 @@ func _use(k: Kart, id: String, extra := {}) -> void:
 			p.system = self
 			p.owner_kart = k
 			add_child(p)
-			p.global_position = k.global_position - _flat_forward(k) * 2.4 + Vector3.UP * 0.02
+			p.global_position = ground_below(k.global_position - _flat_forward(k) * 2.4) + Vector3.UP * 0.02
 		"paper_plane":
 			var pl := PaperPlane.new()
 			pl.system = self
@@ -291,7 +294,7 @@ static func _id(k: Kart) -> String:
 ## Online, karts driven on another machine never take hits here: the same
 ## item is running over there too, and lands on that screen.
 func strike(k: Kart) -> bool:
-	if k.remote:
+	if k.remote or k.rescue_time > 0.0:   # (being rescued: not there to hit)
 		return false
 	if _bubbles.has(k):
 		_pop_bubble(k)
@@ -519,8 +522,26 @@ static func _flat_forward(k: Kart) -> Vector3:
 	return f.normalized()
 
 
+## Flat distance between two points, for "did it touch" checks; INF when
+## they're on different levels (more than LEVEL_GAP apart in height: a kart
+## under the bed doesn't run over a chip lying on top of it).
 static func _flat_dist(a: Vector3, b: Vector3) -> float:
+	if absf(a.y - b.y) > LEVEL_GAP:
+		return INF
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## Where something dropped at `p` comes to rest: the first solid surface
+## below it (a kart dropping things in mid-air, or over an edge). Karts
+## don't count.
+func ground_below(p: Vector3) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 60.0)
+	var ex: Array[RID] = []
+	for k in race.karts:
+		ex.append(k.get_rid())
+	q.exclude = ex
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position if not hit.is_empty() else p
 
 
 # --- Spikeball ---------------------------------------------------------------------
@@ -535,6 +556,7 @@ class Spikeball extends Node3D:
 	var bounces := 0
 	var _age := 0.0
 	var _model: Node3D
+	var _fall := 0.0   # downward speed while airborne (m/s)
 
 	func _ready() -> void:
 		_model = ItemModels.spikeball()
@@ -566,6 +588,23 @@ class Spikeball extends Node3D:
 				return
 		else:
 			global_position += step
+		# Stay on the ground: follow it up and down slopes, and fall (with
+		# gravity) when it rolls off an edge or over a jump.
+		var down := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.5, global_position + Vector3.DOWN * 2.0)
+		down.exclude = ex
+		var g := space.intersect_ray(down)
+		var floor_y: float = (g.position as Vector3).y + 0.6 if not g.is_empty() and (g.normal as Vector3).y >= 0.6 else -INF
+		if floor_y > global_position.y - 0.3 and _fall <= 0.0 or floor_y >= global_position.y:
+			global_position.y = floor_y
+			_fall = 0.0
+		else:
+			_fall += 34.0 * delta
+			global_position.y = maxf(global_position.y - _fall * delta, floor_y)
+			if global_position.y == floor_y:
+				_fall = 0.0
+			if global_position.y < -30.0:
+				queue_free()
+				return
 		for k in system.race.karts:
 			if k == owner_kart and bounces == 0 and _age < 1.0:
 				continue

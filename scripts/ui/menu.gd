@@ -833,7 +833,8 @@ func _refresh_mode() -> void:
 	match m.id:
 		"grand_prix":
 			var c := GrandPrix.cup_info()
-			_mode_extra.text = "12 racers  -  %d races  -  points for every place, most points wins the cup" % (c.tracks as Array).size()
+			var n := (c.tracks as Array).size()
+			_mode_extra.text = "12 racers  -  %d %s  -  points for every place, most points wins the cup" % [n, "race" if n == 1 else "races"]
 		"vs":
 			_mode_extra.text = "12 racers  -  %d laps  -  Left / Right: engine class" % TrackList.laps(GameSettings.track)
 		"time_trial":
@@ -867,7 +868,7 @@ func _track_items() -> Array:
 	for c: Dictionary in GrandPrix.CUPS:
 		var names: Array = (c.tracks as Array).map(func(t: String) -> String: return str(TrackList.info(t).name))
 		out.append({"id": c.id, "name": c.name, "clip": TrackList.info(str(c.tracks[0])).clip,
-			"desc": "%d races: %s." % [names.size(), ", then ".join(names)]})
+			"desc": "%d %s: %s." % [names.size(), "race" if names.size() == 1 else "races", ", then ".join(names)]})
 	return out
 
 

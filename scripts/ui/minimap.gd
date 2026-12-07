@@ -9,6 +9,8 @@ var race: Race
 var _outer := PackedVector2Array()
 var _inner := PackedVector2Array()
 var _centre := PackedVector2Array()
+## Open tracks: the visible pieces of the centre line (no closing stretch).
+var _runs: Array[PackedVector2Array] = []
 var _scale := 1.0
 var _offset := Vector2.ZERO
 
@@ -26,8 +28,28 @@ func _fit() -> void:
 	var t := race.track
 	var walls := t.wall_outlines()
 	var pts := PackedVector2Array()
-	for p in t.points:
+	_runs.clear()
+	var run := PackedVector2Array()
+	for i in t.points.size():
+		var p := t.points[i]
 		pts.append(Vector2(p.x, p.z))
+		if t.on_map(i):
+			run.append(Vector2(p.x, p.z))
+		elif run.size() > 1:
+			_runs.append(run)
+			run = PackedVector2Array()
+		else:
+			run.clear()
+	if run.size() > 1:
+		_runs.append(run)
+	if t.is_open():   # (the grid and the run join up across the hidden stretch's ends)
+		if _runs.size() > 1:
+			var tail: PackedVector2Array = _runs.pop_back()
+			tail.append_array(_runs[0])
+			_runs[0] = tail
+		pts = PackedVector2Array()
+		for r in _runs:
+			pts.append_array(r)
 	_centre = pts
 	_outer = walls[0] if walls.size() > 0 else PackedVector2Array()
 	_inner = walls[1] if walls.size() > 1 else PackedVector2Array()
@@ -61,14 +83,23 @@ func _draw() -> void:
 	if not _inner.is_empty():
 		draw_colored_polygon(_mapped(_inner), Color(0.09, 0.1, 0.27, 0.9))
 		draw_polyline(_closed(_mapped(_inner)), UIStyle.NAVY, 3.0, true)
-	if _outer.is_empty() and not _centre.is_empty():
-		draw_polyline(_closed(_mapped(_centre)), Color(0.85, 0.93, 1.0), race.track.road_width * _scale, true)
-	# Start line across the road at offset 0.
 	var t := race.track
-	var a := t.to_local(t.point_at(0.0, -t.road_width * 0.5))
-	var b := t.to_local(t.point_at(0.0, t.road_width * 0.5))
-	draw_line(_map(Vector2(a.x, a.z)), _map(Vector2(b.x, b.z)), Color.WHITE, 4.0)
-	draw_line(_map(Vector2(a.x, a.z)), _map(Vector2(b.x, b.z)), UIStyle.NAVY, 1.5)
+	if _outer.is_empty() and t.is_open():
+		for r in _runs:
+			draw_polyline(_mapped(r), Color(0.85, 0.93, 1.0), t.road_width * _scale, true)
+	elif _outer.is_empty() and not _centre.is_empty():
+		draw_polyline(_closed(_mapped(_centre)), Color(0.85, 0.93, 1.0), t.road_width * _scale, true)
+	# Start line across the road at offset 0 (open tracks: and each lap gate
+	# down the run, and the finish).
+	var lines: Array[float] = [0.0]
+	if t.is_open():
+		for g in race.laps:
+			lines.append(t.open_finish * (g + 1) / race.laps)
+	for o in lines:
+		var a := t.to_local(t.point_at(o, -t.road_width * 0.5))
+		var b := t.to_local(t.point_at(o, t.road_width * 0.5))
+		draw_line(_map(Vector2(a.x, a.z)), _map(Vector2(b.x, b.z)), Color.WHITE, 4.0)
+		draw_line(_map(Vector2(a.x, a.z)), _map(Vector2(b.x, b.z)), UIStyle.NAVY, 1.5)
 	# Karts: back of the pack first, you on top.
 	var order := race.standings()
 	for i in range(order.size() - 1, -1, -1):

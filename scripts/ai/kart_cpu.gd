@@ -178,6 +178,12 @@ func _physics_process(delta: float) -> void:
 		if near > 0.0:
 			want_turn += (-1.0 if to_right < to_left else 1.0) * near * 0.35
 
+	# Being rescued (fell off / wandered off): that's not being stuck.
+	if kart.rescue_time > 0.0:
+		_stuck_t = 0.0
+		_stuck_total = 0.0
+		_reverse_t = 0.0
+		_offroad_t = 0.0
 	# Stuck on the boards or another kart? Back off and swing the nose round.
 	if kart.speed < 3.0 and kart.spin_time <= 0.0 and kart.hold_time <= 0.0:
 		_stuck_t += delta
