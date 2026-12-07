@@ -143,6 +143,8 @@ var item_active := ""
 ## A shove from outside (e.g. a Shockwave), on top of driving; fades out.
 var push := Vector3.ZERO
 var bumps_wall := 0
+## Below this height (world y) you are back on the track (Track.kill_y).
+static var kill_y := -30.0
 var bumps_kart := 0
 var wall_frames := 0
 var _visual_up := Vector3.UP
@@ -598,7 +600,7 @@ func _physics_process(delta: float) -> void:
 	velocity /= time_scale
 	_hit_walls(fwd, before)
 
-	if global_position.y < -30.0:
+	if global_position.y < kill_y:
 		respawn()
 	_update_visual(delta)
 

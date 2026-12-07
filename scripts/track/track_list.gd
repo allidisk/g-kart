@@ -12,6 +12,7 @@ const TRACKS := [
 	{"id": "carpet", "name": "Red Carpet Runway", "laps": 3, "desc": "Down the red carpet, through the theatre and across the stage, out the stage door, round the after-party fountain and down the boulevard of billboards.", "clip": "res://ui/clips/track_carpet.ogv"},
 	{"id": "mountain", "name": "Mount Bingit", "laps": 3, "desc": "One run, top to bottom: down the ridge, across the frozen lake, the forest switchbacks, the ski jump, the avalanche shed and the village to the lodge. Each lap is a stretch of the mountain.", "clip": "res://ui/clips/track_mountain.ogv"},
 	{"id": "house", "name": "Hop's House", "laps": 3, "desc": "Shrunk to toy size, racing Hop's cardboard track through his house at night: up the books onto the bed, off into the laundry, under the kitchen table, under the couch and down the hallway.", "clip": "res://ui/clips/track_house.ogv"},
+	{"id": "cave", "name": "Cave Circuit", "laps": 3, "desc": "Down from the cave mouth into the dark, lit by Glowbuds: the fungus grove, the crystal wall (break it with an item for a shortcut), the causeway over the deep pool, the Drip Bat cavern, the ledge and the leap into the sleeping Matriarch's arena, and the long ore climb back up.", "clip": "res://ui/clips/track_cave.ogv"},
 ]
 
 
@@ -37,6 +38,8 @@ static func make(id: String) -> Track:
 			return SeedlingTrack.new()
 		"mountain":
 			return MountainTrack.new()
+		"cave":
+			return CaveTrack.new()
 		"house":
 			return HouseTrack.new()
 		"carpet":

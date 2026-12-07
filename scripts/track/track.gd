@@ -35,6 +35,9 @@ var open_end := -1.0
 ## stray_limit metres from it. -1 = off (most tracks: walls keep you in).
 var fall_limit := -1.0
 var stray_limit := -1.0
+## Anything that falls below this (local y) is gone: karts go back on the
+## track, items vanish. Deep tracks set it lower.
+var kill_y := -30.0
 var _ramps: Array = []
 var _pads: Array = []
 

@@ -54,6 +54,7 @@ const SOUNDS := {
 	"item_slow_mo": [[K + "digital/zapThreeToneDown.ogg"], -5.0, 0.0],
 	"item_double_or_nothing": [["voices/contestant/buy.wav"], -4.0, 0.0],
 	# Item results
+	"crystal_break": [[K + "impact/impactGlass_heavy_000.ogg", K + "impact/impactGlass_heavy_001.ogg"], 2.0, 0.06],
 	"bubble_pop": [[K + "impact/impactGlass_light_000.ogg", K + "impact/impactGlass_light_001.ogg"], -3.0, 0.08],
 	"explosion": [[K + "scifi/explosionCrunch_000.ogg", K + "scifi/explosionCrunch_001.ogg", K + "scifi/explosionCrunch_002.ogg"], 0.0, 0.05],
 	"chips_slip": [["voices/share_dude/slip.wav"], -4.0, 0.06],

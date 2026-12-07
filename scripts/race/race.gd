@@ -114,6 +114,7 @@ func _ready() -> void:
 	track.name = "Track"
 	add_child(track)
 	track.build()
+	Kart.kill_y = track.global_position.y + track.kill_y
 	racing_line = RacingLine.new(track, track.line_margin)
 	var diff := Online.race_difficulty if online else str(args.get("difficulty", GameSettings.difficulty))
 	difficulty = {"easy": KartCPU.Difficulty.EASY, "hard": KartCPU.Difficulty.HARD}.get(diff, KartCPU.Difficulty.NORMAL)

@@ -74,6 +74,11 @@ var _lane_freq := 0.2
 var _lane_t := 0.0
 var _stuck_total := 0.0
 var _offroad_t := 0.0
+## Progress watchdog: where along the line we last made real headway, and
+## how long ago (bouncing about somewhere off the racing line - a dead end,
+## a corridor - without ever getting anywhere).
+var _prog_i := -1
+var _prog_t := 0.0
 var _last_wall := 0
 var _rng := RandomNumberGenerator.new()
 var _items: ItemSystem
@@ -184,6 +189,25 @@ func _physics_process(delta: float) -> void:
 		_stuck_total = 0.0
 		_reverse_t = 0.0
 		_offroad_t = 0.0
+		_prog_i = -1
+	# Moving, but not getting anywhere (120 m on in 15 s is a crawl)? Put it
+	# back on the track.
+	if _prog_i < 0:
+		_prog_i = _i
+		_prog_t = 0.0
+	var gained := posmod(_i - _prog_i, line.count)
+	if gained * 2 < line.count and gained * line.spacing > 120.0:
+		_prog_i = _i
+		_prog_t = 0.0
+	else:
+		if kart.slowmo_time <= 0.0 and kart.slow_time <= 0.0 and kart.spin_time <= 0.0 and kart.hold_time <= 0.0:
+			_prog_t += delta   # (slowed down by an item: not stuck)
+	if _prog_t > 15.0 and kart.rescue_time <= 0.0 and not kart.finished:
+		_prog_i = -1
+		if _log or OS.get_cmdline_user_args().has("--racelog"):
+			print("NOPROGRESS %s at %s" % [id, kart.global_position.round()])
+		kart.respawn()
+		return
 	# Stuck on the boards or another kart? Back off and swing the nose round.
 	if kart.speed < 3.0 and kart.spin_time <= 0.0 and kart.hold_time <= 0.0:
 		_stuck_t += delta

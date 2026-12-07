@@ -120,6 +120,11 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if race.state == "countdown":
 		return
+	# Tracks with something items can break (the cave's crystal wall).
+	if race.track.has_method("item_touch"):
+		for c in get_children():
+			if (c is Spikeball or c is Homer) and bool(race.track.call("item_touch", (c as Node3D).global_position)) and c is Spikeball:
+				c.queue_free()   # (it shatters on it; homers fly on)
 	var order := race.standings()
 	for k in race.karts:
 		if k.remote:
@@ -349,6 +354,7 @@ func has_bubble(k: Kart) -> bool:
 
 
 func _shockwave(user: Kart) -> void:
+	_blast(user.global_position, SHOCK_RADIUS)
 	for k in race.karts:
 		if k == user:
 			continue
@@ -406,6 +412,7 @@ func leader(k: Kart) -> Kart:
 ## The Homing Bomb goes off: spins out and shoves everyone in reach.
 func _explode(bomb: Node3D) -> void:
 	var at := bomb.global_position
+	_blast(at, BOMB_RADIUS)
 	Sfx.at(bomb, "explosion")
 	for k in race.karts:
 		var away := k.global_position - at
@@ -602,7 +609,7 @@ class Spikeball extends Node3D:
 			global_position.y = maxf(global_position.y - _fall * delta, floor_y)
 			if global_position.y == floor_y:
 				_fall = 0.0
-			if global_position.y < -30.0:
+			if global_position.y < Kart.kill_y:
 				queue_free()
 				return
 		for k in system.race.karts:
@@ -1351,3 +1358,9 @@ func whistle_of(k: Kart) -> Whistle:
 		if c is Whistle and (c as Whistle).kart == k and not (c as Whistle)._done:
 			return c
 	return null
+
+
+## A blast at `p` (shockwave, bomb): tracks with breakable things hear it.
+func _blast(p: Vector3, radius: float) -> void:
+	if race.track.has_method("item_blast"):
+		race.track.call("item_blast", p, radius)
