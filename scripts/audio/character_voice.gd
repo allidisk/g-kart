@@ -80,6 +80,10 @@ func say(event: String) -> void:
 			return
 		_cpu_starts.append(now)
 	_last[event] = now
+	# Online: everyone else's copy of this kart says it too (sent in its snapshot).
+	var k := get_parent() as Kart
+	if k and not k.remote and Online.is_online() and k._net_events.size() < 32:
+		k._net_events.append("say:" + event)
 	if _log:
 		print("VOICE %-11s %-7s%s" % [id, event, " (you)" if loud else ""])
 	var base: float = _def.get("pitch", 1.0)

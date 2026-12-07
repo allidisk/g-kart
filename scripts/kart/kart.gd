@@ -290,6 +290,10 @@ func net_apply(s: Array) -> void:
 	drift_tier = s[8]
 	spin_time = s[9]
 	for e: String in s[10]:
+		if e.begins_with("say:"):   # (a voice line: see CharacterVoice.say)
+			if voice:
+				voice.say(e.trim_prefix("say:"))
+			continue
 		_event(e)
 		if e == "trick":
 			_trick_flash()

@@ -20,6 +20,7 @@ var _head: Label
 var _preview: VideoStreamPlayer
 var _track_name: Label
 var _address: LineEdit
+var _name_edit: LineEdit
 var _shown_track := ""
 var _layout := ""            # which set of rows is up ("menu", "busy", "host", "guest")
 var _hint: Label
@@ -175,6 +176,7 @@ func _refresh() -> void:
 			(r[1] as Control).queue_free()
 		_rows.clear()
 		_address = null
+		_name_edit = null
 		_sel = 0
 		match want:
 			"menu":
@@ -184,17 +186,25 @@ func _refresh() -> void:
 				else:
 					_row("host", "Host a race", "Steam isn't running: hosts on your local network")
 				var join := _row("join", "Join on this network", "")
-				_address = LineEdit.new()
-				_address.text = "127.0.0.1"
-				_address.placeholder_text = "Host's address"
-				_address.add_theme_font_override("font", UIStyle.small_font())
-				_address.add_theme_font_size_override("font_size", 22)
-				_address.custom_minimum_size = Vector2(300, 0)
+				_address = _line_edit("127.0.0.1", "Host's address")
 				_address.text_submitted.connect(func(_t: String) -> void:
 					_address.release_focus()
 					_choose_id("join"))
 				(join.get_child(0).get_child(0) as VBoxContainer).add_child(_address)
 				join.custom_minimum_size.y = 118
+				if not SteamService.available:
+					# (Steam gives everyone their Steam name; on the local network, type one.)
+					var name_row := _row("name", "Your name", "")
+					var ne := _line_edit(Online.my_name, "Your name")
+					_name_edit = ne
+					ne.max_length = 20
+					ne.text_submitted.connect(func(_t: String) -> void:
+						ne.release_focus())   # (saved as focus leaves, below)
+					ne.focus_exited.connect(func() -> void:
+						Online.set_my_name(ne.text)
+						ne.text = Online.my_name)
+					(name_row.get_child(0).get_child(0) as VBoxContainer).add_child(ne)
+					name_row.custom_minimum_size.y = 118
 				_row("back", "Back")
 				_set_status("To join a friend on Steam: accept their invite, or right-click them in your Steam friends list and pick Join Game." if SteamService.available else "", UIStyle.ICE)
 			"busy":
@@ -375,7 +385,7 @@ func _process(delta: float) -> void:
 		_timer.text = str(ceili(Online.vote_left))
 	if _layout == "vote":
 		_animate_draw(delta)
-	if _address and _address.has_focus():
+	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return   # (typing an address)
 	if _rows.is_empty():
 		return
@@ -416,6 +426,11 @@ func _choose_id(id: String) -> void:
 			Sfx.ui("ui_ok")
 			_set_status("", UIStyle.ICE)
 			Online.join_lan(_address.text.strip_edges() if _address else "127.0.0.1")
+		"name":
+			if _name_edit:
+				_name_edit.grab_focus()
+				_name_edit.select_all()
+			return
 		"invite":
 			Sfx.ui("ui_ok")
 			SteamService.invite_friends()
@@ -438,3 +453,13 @@ func _choose_id(id: String) -> void:
 			get_tree().change_scene_to_file(MENU)
 			return
 	_refresh()
+
+
+func _line_edit(text: String, hint: String) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = text
+	e.placeholder_text = hint
+	e.add_theme_font_override("font", UIStyle.small_font())
+	e.add_theme_font_size_override("font_size", 22)
+	e.custom_minimum_size = Vector2(300, 0)
+	return e

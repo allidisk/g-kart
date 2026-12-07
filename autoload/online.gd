@@ -67,15 +67,20 @@ var vote_left := 0.0
 var votes := {}
 var vote_result := {}
 var race_cc := 150
+## Guests: round trip to the host (ms), measured every second (ping / pong).
+var rtt_ms := 0.0
+var _ping_t := 0.0
 
 var _handlers := {}
 var _held: Array = []
 var _autostart := 0
 var _pending_steam := false
+var _name_from_args := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_name()   # (the name you typed last time; Steam's wins when it's running)
 	# Your Steam name, once Steam is started (opening Online).
 	_use_steam_name()
 	SteamService.started.connect(_use_steam_name)
@@ -116,6 +121,10 @@ func _ready() -> void:
 		votes = v
 		vote_changed.emit())
 	on(&"vote_result", _on_vote_result)
+	on(&"ping", func(from: int, t: int) -> void: send(from, &"pong", t, false))
+	on(&"pong", func(_from: int, t: int) -> void:
+		var r := float(Time.get_ticks_msec() - t)
+		rtt_ms = r if rtt_ms <= 0.0 else lerpf(rtt_ms, r, 0.3))
 	on(&"track", func(_from: int, id: String) -> void:
 		GameSettings.track = id
 		players_changed.emit())
@@ -126,6 +135,7 @@ func _ready() -> void:
 
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--name="):
+			_name_from_args = true
 			my_name = a.trim_prefix("--name=")
 		elif a.begins_with("--quit-after="):   # (testing: leave mid-race)
 			get_tree().create_timer(a.trim_prefix("--quit-after=").to_float()).timeout.connect(get_tree().quit)
@@ -258,6 +268,7 @@ func _reset() -> void:
 	voting = false
 	votes.clear()
 	vote_result.clear()
+	rtt_ms = 0.0
 	_pending_steam = false
 	SteamService.set_status("In the menus")
 	players_changed.emit()
@@ -424,6 +435,11 @@ func _on_vote_result(_from: int, result: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	if mode == Mode.CLIENT:
+		_ping_t -= delta
+		if _ping_t <= 0.0:
+			_ping_t = 1.0
+			send(1, &"ping", Time.get_ticks_msec(), false)
 	if voting and vote_result.is_empty():
 		vote_left = maxf(vote_left - delta, 0.0)
 		if vote_left <= 0.0 and mode == Mode.HOST:
@@ -537,7 +553,7 @@ func set_track(id: String) -> void:
 
 
 func _use_steam_name() -> void:
-	if my_name == "Player" and SteamService.available and SteamService.persona != "":
+	if SteamService.available and SteamService.persona != "" and not _name_from_args:
 		my_name = SteamService.persona.substr(0, 20)
 
 
@@ -553,3 +569,30 @@ func _exit_tree() -> void:
 	if is_online():
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+
+
+# --- Your name (for when Steam doesn't give one: local network) ------------------------
+
+const NAME_FILE := "user://online.cfg"
+
+
+## The name you typed last time (if any).
+func _load_name() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(NAME_FILE) == OK:
+		var n := str(cfg.get_value("online", "name", "")).strip_edges()
+		if n != "":
+			my_name = n.substr(0, 20)
+
+
+## Change (and remember) your name; the lobby hears about it.
+func set_my_name(n: String) -> void:
+	n = n.strip_edges().substr(0, 20)
+	if n == "":
+		return
+	my_name = n
+	var cfg := ConfigFile.new()
+	cfg.set_value("online", "name", n)
+	cfg.save(NAME_FILE)
+	if is_online():
+		update_me()

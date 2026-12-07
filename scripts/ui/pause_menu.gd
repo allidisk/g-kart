@@ -46,6 +46,7 @@ func _show() -> void:
 	_sel = 0
 	_opened_frame = Engine.get_process_frames()
 	get_tree().paused = not race.online   # (online, the race carries on: nobody else stops)
+	KartPlayerInput.locked = race.online   # (...but your kart lets go of the controls)
 	Sfx.ui("ui_ok")
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -130,6 +131,7 @@ func _choose(i: int) -> void:
 func _close() -> void:
 	_open = false
 	get_tree().paused = false
+	KartPlayerInput.locked = false
 	if _root:
 		_root.queue_free()
 		_root = null
@@ -141,3 +143,7 @@ func _refresh() -> void:
 		_rows[i].add_theme_stylebox_override("panel", UIStyle.panel_box(UIStyle.GOLD if on else Color(1, 1, 1, 0.45), 18, 5 if on else 3,
 			Color(0.22, 0.24, 0.55, 0.95) if on else UIStyle.PANEL))
 		(_rows[i].find_child("Name", true, false) as Label).add_theme_color_override("font_color", UIStyle.GOLD if on else Color.WHITE)
+
+
+func _exit_tree() -> void:
+	KartPlayerInput.locked = false   # (quit or left with the menu open)
