@@ -13,46 +13,46 @@ extends RefCounted
 ## adds them), so every driver fits every body. Wheels set the tyre size
 ## (big wheels lift the kart). Exhausts set the back end and the boost flame colours.
 
-## Stat order everywhere: speed, acceleration, handling, weight.
-const STAT_KEYS := ["speed", "acceleration", "handling", "weight"]
+## Stat order everywhere: speed, acceleration, handling, weight, mini-turbo.
+const STAT_KEYS := ["speed", "acceleration", "handling", "weight", "turbo"]
 ## Final stats are clamped to this range (drivers alone are 1-5).
 const STAT_MIN := 1
 const STAT_MAX := 7
 
 const BODIES := {
-	"classic": {"name": "Classic", "desc": "The all-rounder. No surprises.", "stats": [0, 0, 0, 0]},
-	"hot_rod": {"name": "Hot Rod", "desc": "Long nose, big engine, flat out. Slow to get going.", "stats": [2, -1, -1, 0], "tail": 0.06},
-	"bumper": {"name": "Bumper Car", "desc": "Round, rubbery and hard to shove.", "stats": [-1, -1, 0, 2], "tail": 0.16},
-	"resurfacer": {"name": "Ice Resurfacer", "desc": "The rink's ice machine, snow tank and all. Heavy, with a surprising top speed.", "stats": [1, -2, -1, 2], "tail": 0.22},
-	"patrol": {"name": "Patrol Cart", "desc": "A glossy museum security cart with a light bar. Turns on a dime, gets knocked about.", "stats": [-1, 1, 2, -2], "tail": 0.06},
-	"book_cart": {"name": "Book Cart", "desc": "The library's book trolley, cat included. Feather-light, quick off the line.", "stats": [0, 2, 0, -2], "tail": 0.06},
-	"seed_rocket": {"name": "Seed Rocket", "desc": "The crew's little seed-pod rocket, laid on its side. Fast, a bit floaty.", "stats": [2, 0, -1, -1], "tail": 0.2},
-	"clicker": {"name": "Big Button", "desc": "The giant red clicker on wheels. Snappy and light.", "stats": [0, 1, 1, -2]},
-	"sofa": {"name": "Sofa", "desc": "Comfy and heavy. Corners like furniture.", "stats": [0, 0, -2, 2], "tail": 0.12},
+	"classic": {"name": "Classic", "desc": "The all-rounder. No surprises.", "stats": [0, 0, 0, 0, 0]},
+	"hot_rod": {"name": "Hot Rod", "desc": "Long nose, big engine, flat out. Slow to get going.", "stats": [2, -1, -1, 0, 0], "tail": 0.06},
+	"bumper": {"name": "Bumper Car", "desc": "Round, rubbery and hard to shove.", "stats": [-1, -1, 0, 2, 0], "tail": 0.16},
+	"resurfacer": {"name": "Ice Resurfacer", "desc": "The rink's ice machine, snow tank and all. Heavy, with a surprising top speed.", "stats": [1, -2, -1, 2, 0], "tail": 0.22},
+	"patrol": {"name": "Patrol Cart", "desc": "A glossy museum security cart with a light bar. Turns on a dime, gets knocked about.", "stats": [-1, 1, 2, -2, 0], "tail": 0.06},
+	"book_cart": {"name": "Book Cart", "desc": "The library's book trolley, cat included. Feather-light, quick off the line.", "stats": [0, 2, 0, -2, 0], "tail": 0.06},
+	"seed_rocket": {"name": "Seed Rocket", "desc": "The crew's little seed-pod rocket, laid on its side. Fast, a bit floaty.", "stats": [1, 0, -1, -1, 1], "tail": 0.2},
+	"clicker": {"name": "Big Button", "desc": "The giant red clicker on wheels. Snappy and light.", "stats": [0, 1, 0, -2, 1]},
+	"sofa": {"name": "Sofa", "desc": "Comfy and heavy. Corners like furniture.", "stats": [0, 0, -2, 2, 0], "tail": 0.12},
 }
 
 const WHEELS := {
-	"standard": {"name": "Standard", "desc": "Fat, grippy, dependable.", "r": 0.29, "wide": 0.3, "stats": [0, 0, 0, 0]},
-	"slicks": {"name": "Slicks", "desc": "Thin and smooth: fast, but slow to grip.", "r": 0.28, "wide": 0.22, "stats": [2, -1, 0, -1]},
-	"monster": {"name": "Monster", "desc": "Huge treads. Heavy and sluggish, hard to stop once rolling.", "r": 0.39, "wide": 0.42, "stats": [1, -2, -1, 2]},
-	"pucks": {"name": "Pucks", "desc": "Flat little discs that slide where you point them.", "r": 0.23, "wide": 0.2, "stats": [-1, 0, 2, -1]},
-	"bubbles": {"name": "Bubbles", "desc": "Glossy and bouncy. Zippy, but light.", "r": 0.29, "wide": 0.3, "stats": [0, 2, 0, -2]},
-	"cardboard": {"name": "Cardboard Rolls", "desc": "Paper tubes with ink spokes. Quick and twitchy.", "r": 0.28, "wide": 0.28, "stats": [-1, 1, 1, -1]},
-	"seeds": {"name": "Seeds", "desc": "Round seeds with leafy hubs.", "r": 0.27, "wide": 0.3, "stats": [-1, 1, 1, -1]},
-	"tokens": {"name": "Prize Tokens", "desc": "Shiny gold coins: fast and slippy.", "r": 0.29, "wide": 0.16, "stats": [1, 1, -1, -1]},
-	"casters": {"name": "Casters", "desc": "Tiny furniture wheels. Corner beautifully, top out early.", "r": 0.2, "wide": 0.22, "stats": [-2, 0, 2, 0]},
+	"standard": {"name": "Standard", "desc": "Fat, grippy, dependable.", "r": 0.29, "wide": 0.3, "stats": [0, 0, 0, 0, 0]},
+	"slicks": {"name": "Slicks", "desc": "Thin and smooth: fast, but slow to grip.", "r": 0.28, "wide": 0.22, "stats": [1, -1, 0, -1, 1]},
+	"monster": {"name": "Monster", "desc": "Huge treads. Heavy, sluggish and slow to charge a drift.", "r": 0.39, "wide": 0.42, "stats": [1, -2, 0, 2, -1]},
+	"pucks": {"name": "Pucks", "desc": "Flat little discs that slide where you point them: great for drifting.", "r": 0.23, "wide": 0.2, "stats": [-1, 0, 1, -1, 1]},
+	"bubbles": {"name": "Bubbles", "desc": "Glossy and bouncy. Zippy, but light.", "r": 0.29, "wide": 0.3, "stats": [0, 2, 0, -2, 0]},
+	"cardboard": {"name": "Cardboard Rolls", "desc": "Paper tubes with ink spokes. Quick and twitchy.", "r": 0.28, "wide": 0.28, "stats": [-1, 1, 1, -1, 0]},
+	"seeds": {"name": "Seeds", "desc": "Round seeds with leafy hubs.", "r": 0.27, "wide": 0.3, "stats": [-1, 1, 1, -1, 0]},
+	"tokens": {"name": "Prize Tokens", "desc": "Shiny gold coins: fast and slippy.", "r": 0.29, "wide": 0.16, "stats": [1, 1, -1, -1, 0]},
+	"casters": {"name": "Casters", "desc": "Tiny furniture wheels. Corner beautifully, top out early.", "r": 0.2, "wide": 0.22, "stats": [-2, 0, 2, 0, 0]},
 }
 
 ## flame: boost flame colours [hot core, outer].
 const EXHAUSTS := {
-	"twin": {"name": "Twin Pipes", "desc": "Classic twin exhausts.", "stats": [0, 0, 0, 0], "flame": [Color("ffd23a"), Color("e8240f")]},
-	"rocket": {"name": "Rocket", "desc": "One huge nozzle: more top end, less control.", "stats": [2, -1, -1, 0], "flame": [Color("e8fbff"), Color("2f6bff")]},
-	"muffler": {"name": "Muffler", "desc": "Quiet and smooth: easy to drive, gives up some speed.", "stats": [-1, 1, 1, -1], "flame": [Color("ffe0a0"), Color("ff8a2a")]},
-	"goal_horn": {"name": "Goal Horn", "desc": "A siren light and a big brass horn. Heavy hitter.", "stats": [1, -1, -1, 1], "flame": [Color("ffffff"), Color("ff2a2a")]},
-	"vents": {"name": "Aero Vents", "desc": "Glossy turbines with a cool glow. Light and agile.", "stats": [-1, 1, 1, -1], "flame": [Color("e6fdff"), Color("27c4ff")]},
-	"boombox": {"name": "Boombox", "desc": "Speaker cones on the back. Punchy acceleration.", "stats": [-1, 2, 0, -1], "flame": [Color("ffe0ff"), Color("b23cff")]},
-	"watering_can": {"name": "Watering Can", "desc": "A long spout and a sprinkler rose. Steady and nimble.", "stats": [-1, 0, 2, -1], "flame": [Color("f0ffd0"), Color("3fbf3f")]},
-	"confetti": {"name": "Confetti Cannon", "desc": "A striped party cannon. Fast and flashy.", "stats": [1, 1, -1, -1], "flame": [Color("fff27a"), Color("ff4fb3")]},
+	"twin": {"name": "Twin Pipes", "desc": "Classic twin exhausts.", "stats": [0, 0, 0, 0, 0], "flame": [Color("ffd23a"), Color("e8240f")]},
+	"rocket": {"name": "Rocket", "desc": "One huge nozzle: more top end and bigger mini-turbos, less control.", "stats": [1, -1, -1, 0, 1], "flame": [Color("e8fbff"), Color("2f6bff")]},
+	"muffler": {"name": "Muffler", "desc": "Quiet and smooth: easy to drive, but it muffles speed and mini-turbos.", "stats": [-1, 1, 1, 0, -1], "flame": [Color("ffe0a0"), Color("ff8a2a")]},
+	"goal_horn": {"name": "Goal Horn", "desc": "A siren light and a big brass horn. Heavy hitter.", "stats": [1, -1, -1, 1, 0], "flame": [Color("ffffff"), Color("ff2a2a")]},
+	"vents": {"name": "Aero Vents", "desc": "Glossy turbines with a cool glow. Light and agile.", "stats": [-1, 0, 1, -1, 1], "flame": [Color("e6fdff"), Color("27c4ff")]},
+	"boombox": {"name": "Boombox", "desc": "Speaker cones on the back. Punchy acceleration.", "stats": [-1, 2, 0, -1, 0], "flame": [Color("ffe0ff"), Color("b23cff")]},
+	"watering_can": {"name": "Watering Can", "desc": "A long spout and a sprinkler rose. Steady and nimble.", "stats": [-1, 0, 2, -1, 0], "flame": [Color("f0ffd0"), Color("3fbf3f")]},
+	"confetti": {"name": "Confetti Cannon", "desc": "A striped party cannon. Quick, with flashy mini-turbos.", "stats": [0, 1, -1, -1, 1], "flame": [Color("fff27a"), Color("ff4fb3")]},
 }
 
 ## Each driver's own build: their default, and what CPUs drive.
@@ -100,10 +100,10 @@ static func clean(parts: Dictionary) -> Dictionary:
 ## The parts' combined stat changes, in STAT_KEYS order.
 static func deltas(parts: Dictionary) -> Array[int]:
 	var p := clean(parts)
-	var out: Array[int] = [0, 0, 0, 0]
+	var out: Array[int] = [0, 0, 0, 0, 0]
 	for slot: String in SLOTS:
 		var s: Array = table(slot)[p[slot]].stats
-		for i in 4:
+		for i in STAT_KEYS.size():
 			out[i] += int(s[i])
 	return out
 
@@ -112,7 +112,7 @@ static func deltas(parts: Dictionary) -> Array[int]:
 static func stats(def: CharacterDef, parts: Dictionary) -> Dictionary:
 	var d := deltas(parts)
 	var out := {}
-	for i in 4:
+	for i in STAT_KEYS.size():
 		out[STAT_KEYS[i]] = clampi(int(def.get(STAT_KEYS[i])) + d[i], STAT_MIN, STAT_MAX)
 	return out
 

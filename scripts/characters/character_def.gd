@@ -16,6 +16,8 @@ extends Resource
 @export_range(1, 5) var acceleration := 3
 @export_range(1, 5) var handling := 3
 @export_range(1, 5) var weight := 3
+## Mini-turbo: how fast drifts charge and how long their boosts last.
+@export_range(1, 5) var turbo := 3
 
 
 func make_driver() -> Driver:

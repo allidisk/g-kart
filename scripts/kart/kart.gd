@@ -49,8 +49,11 @@ const DRIFT_ANGLE := 0.3
 @export var handling := 2.0
 @export var weight := 3.0
 ## Grip in corners (from handling): how little speed a hard turn or a drift
-## costs, and how fast drifts charge. 0..1.
+## costs. 0..1.
 var grip_stat := 0.5
+## Mini-turbo (from the turbo stat): how fast drifts charge and how long
+## their boosts last. 0..1.
+var turbo_stat := 0.5
 ## How far bumps, shocks and blasts throw you (light karts fly, heavy ones shrug).
 var knock := 1.0
 ## Top-speed multiplier on grass and dirt (heavy karts plough through).
@@ -209,6 +212,7 @@ func _apply_stats() -> void:
 	acceleration = 7.0 + s.acceleration * 2.6
 	handling = 1.25 + s.handling * 0.11   # (softer, and closer together: the best handling is about the old worst)
 	grip_stat = (s.handling - 1.0) / 6.0
+	turbo_stat = (s.turbo - 1.0) / 6.0
 	weight = s.weight
 	knock = 1.45 - s.weight * 0.11
 	offroad_mult = 0.4 + s.weight * 0.03
@@ -504,7 +508,7 @@ func _physics_process(delta: float) -> void:
 		_drift_turn = absf(steer) * 0.5   # (carry on from the steering you had)
 	if drifting and (not drift_held or speed < DRIFT_MIN_SPEED * 0.6 or spin_time > 0.0):
 		if drift_held == false and drift_tier > 0 and spin_time <= 0.0:
-			give_boost(TIER_BOOST[drift_tier])
+			give_boost(TIER_BOOST[drift_tier] * lerpf(0.8, 1.25, turbo_stat))
 			if drift_tier >= 2 and voice:
 				voice.say("boost")
 			boosted.emit(drift_tier)
@@ -523,7 +527,7 @@ func _physics_process(delta: float) -> void:
 		_drift_turn = move_toward(_drift_turn, lerpf(DRIFT_TURN_WIDE, DRIFT_TURN_TIGHT, k), DRIFT_TURN_RAMP * delta)
 		turn_input = drift_dir * _drift_turn
 		if on_floor:
-			drift_charge += delta * lerpf(0.65, 1.35, k) * lerpf(0.75, 1.4, grip_stat)
+			drift_charge += delta * lerpf(0.65, 1.35, k) * lerpf(0.7, 1.45, turbo_stat)
 		var tier := 0
 		for i in range(3, 0, -1):
 			if drift_charge >= TIER_CHARGE[i]:

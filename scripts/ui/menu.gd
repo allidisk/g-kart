@@ -17,7 +17,7 @@ extends Node3D
 const COLS := 4
 const DIFFICULTIES := ["easy", "normal", "hard"]
 const DIFF_NAMES := {"easy": "Easy", "normal": "Normal", "hard": "Hard"}
-const STATS := [["Speed", "speed"], ["Acceleration", "acceleration"], ["Handling", "handling"], ["Weight", "weight"]]
+const STATS := [["Speed", "speed"], ["Acceleration", "acceleration"], ["Handling", "handling"], ["Weight", "weight"], ["Mini-Turbo", "turbo"]]
 const SPEED_LINES := preload("res://shaders/speed_lines.gdshader")
 ## Title key art: seconds each pair stays up, card size (px).
 const ART_HOLD := 3.0
