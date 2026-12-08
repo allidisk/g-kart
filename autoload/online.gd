@@ -62,6 +62,8 @@ var race_track := ""
 var race_difficulty := "normal"
 ## Set while a race is on (people joining mid-race wait in the lobby).
 var racing := false
+## Races started this session (tests: --lobby-return).
+var races_run := 0
 ## The track vote (before every race): open, seconds left, peer id -> track id
 ## (or RANDOM), and once drawn {pick (peer id), track, cc, votes}.
 var voting := false
@@ -88,6 +90,9 @@ var _autostart := 0
 var _autostart_mode := "race"
 var _auto_vote := ""
 var _pending_steam := false
+## How long we've been stuck "Connecting..." (gives up at CONNECT_LIMIT).
+var _busy_t := 0.0
+const CONNECT_LIMIT := 15.0
 var _name_from_args := false
 
 
@@ -369,7 +374,11 @@ func _on_start(_from: int, data: Dictionary) -> void:
 	lineup = data.lineup
 	_held.clear()
 	racing = true
+	races_run += 1
 	voting = false
+	# (the vote is over: back in the lobby nothing should still look drawn)
+	votes.clear()
+	vote_result.clear()
 	GameSettings.mode = "online"
 	SteamService.set_status("Racing online")
 	get_tree().paused = false
@@ -479,6 +488,16 @@ func _on_vote_result(_from: int, result: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	# Never wait forever on Steam or a silent host.
+	if is_busy():
+		_busy_t += delta
+		if _busy_t >= CONNECT_LIMIT:
+			_busy_t = 0.0
+			leave()
+			GameSettings.mode = "online"
+			failed.emit("Couldn't connect (timed out). Try again.")
+	else:
+		_busy_t = 0.0
 	if mode == Mode.CLIENT:
 		_ping_t -= delta
 		if _ping_t <= 0.0:
@@ -629,7 +648,7 @@ func _use_steam_name() -> void:
 		my_name = SteamService.persona.substr(0, 20)
 
 
-## Leave and go back to offline play: Steam is shut down too (see SteamService.stop).
+## Leave and go back to offline play (see SteamService.stop: Steam stays up).
 func exit_online() -> void:
 	leave()
 	SteamService.stop()

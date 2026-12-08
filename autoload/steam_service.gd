@@ -38,7 +38,8 @@ var _steam: Object = null
 ## launched from an invite), never for Grand Prix / VS / Time Trial. While
 ## the game is App 480, starting Steam makes Steam apply Spacewar's
 ## controller settings (Steam Input's virtual pad) to the whole game - so
-## offline play stays clear of it and your own controller just works.
+## offline play stays clear of it and your own controller just works (until
+## Online is first opened: Steam then stays up until the game closes, see stop()).
 signal started
 
 var _tried := false
@@ -185,14 +186,14 @@ static func _lobby_from(text: String) -> int:
 	return 0
 
 
-## Shut Steam down again (leaving Online), so it stops treating the game as
-## Spacewar and lets go of the controller. start() brings it back.
+## Leaving Online: out of the lobby and the "playing" status cleared. Steam
+## itself stays running until the game closes - GodotSteam can't start it a
+## second time after steamShutdown() (it reports "already initialized" and
+## every call fails), which left hosting stuck on "Connecting...".
 func stop() -> void:
 	if not available:
-		_tried = false
+		_tried = false   # (never started: try again next time)
 		return
 	leave_lobby()
-	_steam.steamShutdown()
-	print("[steam] shut down")
-	available = false
-	_tried = false
+	_steam.clearRichPresence()
+	print("[steam] left Online (Steam stays up)")

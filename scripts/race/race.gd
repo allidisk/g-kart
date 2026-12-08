@@ -323,6 +323,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	_watch_hitches()
 	if state != "finished":
 		return
 	if grand_prix:
@@ -336,7 +337,9 @@ func _process(_delta: float) -> void:
 		return
 	if online:
 		# The host takes everyone back to the lobby; anyone can leave.
-		if Input.is_action_just_pressed("ui_accept") and Online.is_host():
+		# (--lobby-return: a test, the host goes back by itself.)
+		var auto_back: bool = _args().has("lobby-return") and _finish_order.size() == karts.size()
+		if (Input.is_action_just_pressed("ui_accept") or auto_back) and Online.is_host():
 			Sfx.ui("ui_ok")
 			Online.back_to_lobby()
 		elif Input.is_action_just_pressed("ui_cancel"):
@@ -759,6 +762,18 @@ func _time(s: float) -> String:
 
 
 # --- Setup -------------------------------------------------------------------------
+
+## --hitchlog: print every frame that took over 50 ms (real time), with the
+## race clock, to find freezes (first-use shader compiles, loads, ...).
+var _last_us := 0
+func _watch_hitches() -> void:
+	if not _args().has("hitchlog"):
+		return
+	var now := Time.get_ticks_usec()
+	if _last_us > 0 and now - _last_us > 50000:
+		print("HITCH %4d ms  t=%6.2f state=%s" % [(now - _last_us) / 1000, race_time, state])
+	_last_us = now
+
 
 func _args() -> Dictionary:
 	var out := {}

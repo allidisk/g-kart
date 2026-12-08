@@ -162,6 +162,23 @@ func _row(id: String, title: String, blurb := "") -> PanelContainer:
 
 
 ## Rebuild the rows for where we are (only when that changes), then repaint.
+## --lobby-return (a test): back in the lobby after a race, print how the rows
+## look, then quit.
+var _reported := false
+func _test_report() -> void:
+	if _reported or Online.races_run == 0 or not ("--lobby-return" in OS.get_cmdline_user_args()):
+		return
+	if _layout == "busy" or _rows.is_empty():
+		return
+	_reported = true
+	await get_tree().process_frame
+	var alphas := []
+	for r: Array in _rows:
+		alphas.append(snappedf((r[1] as Control).modulate.a, 0.01))
+	print("LOBBY layout=%s sel=%d alphas=%s" % [_layout, _sel, alphas])
+	get_tree().create_timer(1.0).timeout.connect(get_tree().quit)
+
+
 func _refresh() -> void:
 	var want := "menu"
 	if Online.is_busy():
@@ -246,8 +263,10 @@ func _refresh() -> void:
 
 
 func _paint() -> void:
+	_test_report()
 	var mine := str(Online.votes.get(Online.local_id(), ""))
-	var drawn := not Online.vote_result.is_empty()
+	# (the vote cards fade once a track is drawn; only on the vote screen)
+	var drawn := _layout == "vote" and not Online.vote_result.is_empty()
 	for i in _rows.size():
 		var card: PanelContainer = _rows[i][1]
 		var id: String = _rows[i][0]
