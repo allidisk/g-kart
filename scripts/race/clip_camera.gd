@@ -48,6 +48,15 @@ func _process(delta: float) -> void:
 			p = at + side * 3.6 + fwd * 1.6 + Vector3.UP * 0.7
 			look = at + fwd * 1.2 + Vector3.UP * 0.7
 			fov = 55.0
+	# Never behind or inside something solid (furniture in the arenas): pull
+	# in to just short of it.
+	var from := at + Vector3.UP * 1.0
+	var q := PhysicsRayQueryParameters3D.create(from, p)
+	q.collision_mask = 1
+	q.exclude = [target.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and not (hit.collider is Kart):
+		p = from + ((hit.position as Vector3) - from) * 0.85
 	if shot != _shot:
 		_shot = shot
 		_pos = p

@@ -111,12 +111,30 @@ func closest_offset(local: Vector3, hint := -1.0) -> float:
 	return best
 
 
+## Offset of the centre-line point nearest `local`, with no idea where it was
+## before (items). Stacked tracks keep it to the same floor.
+func nearest_offset(local: Vector3) -> float:
+	return curve.get_closest_offset(local)
+
+
 func length() -> float:
 	return curve.get_baked_length()
 
 
 func is_open() -> bool:
 	return open_finish > 0.0
+
+
+## Open tracks: where lap gate `g` (1..laps-1) is, metres down the run. Evenly
+## spaced unless a track has its own (the dungeon's laps end at its trapdoors).
+func lap_gate(g: int, laps: int) -> float:
+	return open_finish * g / laps
+
+
+## Stacked tracks: which floor the road is on at `offset` (the minimap shows
+## only the floor you're on). 0 everywhere for ordinary tracks.
+func map_floor(_offset: float) -> int:
+	return 0
 
 
 ## Open tracks: an offset as metres down the run (the grid, behind the start

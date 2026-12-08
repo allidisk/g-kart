@@ -21,6 +21,7 @@ func _physics_process(delta: float) -> void:
 		kart.throttle = 0.0
 		_steer = move_toward(_steer, 0.0, STEER_OUT * delta)
 		kart.steer = _steer
+		kart.steer_want = 0.0
 		kart.drift_held = false
 		kart.use_item = false
 		return
@@ -29,7 +30,15 @@ func _physics_process(delta: float) -> void:
 	var rate := STEER_OUT if absf(want) < absf(_steer) or want * _steer < 0.0 else STEER_IN
 	_steer = move_toward(_steer, want, rate * delta)
 	kart.steer = _steer
+	kart.steer_want = want
 	kart.drift_held = Input.is_action_pressed("drift")
 	kart.use_item = Input.is_action_pressed("use_item")
 	if Input.is_action_just_pressed("reset_kart"):
 		kart.respawn()
+
+
+## Handing the kart over (the CPU takes it round after the finish): it steers
+## by its own wheel again.
+func _exit_tree() -> void:
+	if is_instance_valid(kart):
+		kart.steer_want = NAN

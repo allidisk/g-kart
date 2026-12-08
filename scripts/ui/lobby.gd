@@ -213,18 +213,24 @@ func _refresh() -> void:
 				_set_status("Connecting...", UIStyle.ICE)
 			"host":
 				_head.text = "Your lobby" + ("  (Steam)" if Online.transport == "Steam" else "  (local network)")
-				_row("start", "Start", "Everyone votes for a track, then: race!")
+				_row("start", "Race", "Everyone votes for a track, then: race!")
+				_row("battle", "Battle", "Everyone votes for an arena, then: battle!")
+				_row("game", "")
+				_row("teams", "")
+				_battle_text()
 				if Online.transport == "Steam":
 					_row("invite", "Invite friends", "Opens the Steam overlay (Shift+Tab)")
 				_row("driver", "Change driver")
 				_row("leave", "Leave")
-				_set_status("CPUs fill the rest of the grid.", UIStyle.ICE)
+				_set_status("", UIStyle.ICE)   # (the rows reach down here)
 			"vote":
-				_head.text = "Vote for a track"
-				for t: Dictionary in TrackList.TRACKS:
+				var battle := Online.vote_mode == "battle"
+				_head.text = "Vote for an arena" if battle else "Vote for a track"
+				for t: Dictionary in (TrackList.ARENAS if battle else TrackList.TRACKS):
 					_row("t:" + str(t.id), str(t.name))
 				_row("t:" + Online.RANDOM, "Random")
-				_set_status("Every vote goes into a pool, and one is drawn.", UIStyle.ICE)
+				_set_status(("%s, %s.  " % [_game_name(), BattleRules.teams_text(Online.lobby_teams)] if battle else "")
+					+ "Every vote goes into a pool, and one is drawn.", UIStyle.ICE)
 				_roulette_t = -1.0
 				_roulette_step = -1
 				_revealed = false
@@ -254,6 +260,8 @@ func _paint() -> void:
 		name_l.add_theme_color_override("font_color", UIStyle.GOLD if on else Color.WHITE)
 		card.modulate.a = 0.55 if drawn else 1.0
 	var keys := "Up / Down: choose      Enter / A: select      Esc / B: " + ("back" if _layout == "menu" else "leave")
+	if _layout == "host" and not _rows.is_empty() and str(_rows[_sel][0]) in ["game", "teams"]:
+		keys = "Up / Down: choose      Left / Right: change      Esc / B: leave"
 	if _layout == "vote":
 		keys = "Esc / B: leave" if drawn else "Up / Down: choose      Enter / A: vote (you can change it)      Esc / B: leave"
 	_hint.text = keys
@@ -274,11 +282,16 @@ func _show_track() -> void:
 				random = true
 			else:
 				id = row_id
+	var battle := _layout == "vote" and Online.vote_mode == "battle"
+	if battle and not TrackList.is_arena(id):
+		id = str(TrackList.ARENAS[0].id)
 	var info := TrackList.info(id)
+	# (A battle: the arena and the game; a race: the track's laps.)
+	var extra := _game_name() if battle else "%d laps" % int(info.get("laps", 3))
 	if _layout == "vote" and not _revealed:
-		_track_name.text = "Random: any track" if random else "%s  -  %d laps" % [info.name, int(info.laps)]
+		_track_name.text = ("Random: any arena" if battle else "Random: any track") if random else "%s  -  %s" % [info.name, extra]
 	elif _layout == "vote":
-		_track_name.text = "%s  -  %d laps  -  %dcc" % [info.name, int(info.laps), int(Online.vote_result.cc)]
+		_track_name.text = "%s  -  %s" % [info.name, extra] + ("" if battle else "  -  %dcc" % int(Online.vote_result.cc))
 	else:
 		_track_name.text = "Online  -  CPUs fill the grid"
 	_preview.visible = not random
@@ -372,7 +385,7 @@ func _animate_draw(delta: float) -> void:
 		UIStyle.pop(_head, 1.3)
 		_set_status("Get ready...", UIStyle.GOLD)
 		_show_track()
-		_reveal.text = "%dcc" % int(Online.vote_result.cc)
+		_reveal.text = _game_name() if Online.vote_mode == "battle" else "%dcc" % int(Online.vote_result.cc)
 		_reveal.visible = true
 		UIStyle.pop(_reveal, 1.8)
 
@@ -404,6 +417,8 @@ func _process(delta: float) -> void:
 		_paint()
 	elif Input.is_action_just_pressed("ui_accept"):
 		_choose()
+	elif _layout == "host" and (Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right")):
+		_change_battle(1 if Input.is_action_just_pressed("ui_right") else -1)
 
 
 func _choose() -> void:
@@ -440,7 +455,14 @@ func _choose_id(id: String) -> void:
 			return
 		"start":
 			Sfx.ui("ui_start")
-			Online.start_vote()
+			Online.start_vote("race")
+			return
+		"battle":
+			Sfx.ui("ui_start")
+			Online.start_vote("battle")
+			return
+		"game", "teams":
+			_change_battle(1)
 			return
 		"cancel", "leave":
 			Sfx.ui("ui_back")
@@ -453,6 +475,40 @@ func _choose_id(id: String) -> void:
 			get_tree().change_scene_to_file(MENU)
 			return
 	_refresh()
+
+
+## Host: Left / Right on the Game or Teams row (Enter steps it on too).
+func _change_battle(step: int) -> void:
+	var id := str(_rows[_sel][0])
+	if id == "game":
+		var ids: Array[String] = []
+		for g: Dictionary in TrackList.GAMES:
+			ids.append(str(g.id))
+		Online.lobby_game = ids[posmod(ids.find(Online.lobby_game) + step, ids.size())]
+		Online.lobby_teams = BattleRules.fix_teams(Online.lobby_game, Online.lobby_teams)
+	elif id == "teams":
+		var opts := BattleRules.team_options(Online.lobby_game)
+		Online.lobby_teams = opts[posmod(opts.find(Online.lobby_teams) + step, opts.size())]
+	else:
+		return
+	Sfx.ui("ui_move")
+	_battle_text()
+	UIStyle.pop(_rows[_sel][1] as Control, 1.05)
+
+
+## The Game and Teams rows' titles.
+func _battle_text() -> void:
+	Online.lobby_teams = BattleRules.fix_teams(Online.lobby_game, Online.lobby_teams)
+	for r: Array in _rows:
+		var name_l := (r[1] as Control).find_child("Name", true, false) as Label
+		if r[0] == "game":
+			name_l.text = "Game:  < %s >" % _game_name()
+		elif r[0] == "teams":
+			name_l.text = "Teams:  < %s >" % BattleRules.teams_text(Online.lobby_teams)
+
+
+func _game_name() -> String:
+	return str(TrackList.game_info(Online.lobby_game).name)
 
 
 func _line_edit(text: String, hint: String) -> LineEdit:

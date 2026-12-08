@@ -191,7 +191,30 @@ func floor_at(p: Vector2) -> float:
 		return NAN
 	if track.is_gap(i):
 		return CaveTrack.ARENA_Y - SINK
-	return track.points[i].y - SINK
+	# Follow the road's height smoothly between its points (the nearest
+	# point's height steps on slopes, and the floor poked up through the road
+	# in patches), and keep well under the road itself.
+	var under := SINK + (0.45 if absf(lat) < _half - 0.5 else 0.0)
+	return _road_y(i, p) - under
+
+
+## The road's height along its centre line nearest `p` (between point `i`
+## and whichever neighbour `p` is towards).
+func _road_y(i: int, p: Vector2) -> float:
+	var n := track.points.size()
+	var best_y := track.points[i].y
+	var best_d := INF
+	for j: int in [posmod(i - 1, n), posmod(i + 1, n)]:
+		var a := _flat(i)
+		var ab := _flat(j) - a
+		if ab.length_squared() < 0.0001 or ab.length() > 20.0:
+			continue
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var d := p.distance_to(a + ab * t)
+		if d < best_d:
+			best_d = d
+			best_y = lerpf(track.points[i].y, track.points[j].y, t)
+	return best_y
 
 
 # --- Light -----------------------------------------------------------------------------
@@ -311,18 +334,46 @@ func _floor() -> void:
 				var d: Vector3 = v[tri[2]]
 				if maxf(maxf(a.y, b.y), d.y) - minf(minf(a.y, b.y), d.y) > 3.0:
 					continue   # (two levels meet: no sheet between them)
-				var col := FLOOR if fposmod(floorf(a.x / 7.0) + floorf(a.z / 9.0), 2.0) < 1.0 else FLOOR_ALT
-				for p: Vector3 in [a, b, d]:   # (clockwise from above: faces up)
-					st.set_color(col)
+				for k in 3:   # (clockwise from above: faces up)
+					var g: Vector2i = c[tri[k]]
+					var p: Vector3 = v[tri[k]]
+					# Smooth, per corner (shared by the cells round it): no flat
+					# facets or squares for the Glowbuds to pick out.
+					st.set_color(FLOOR.lerp(FLOOR_ALT, _mottle(Vector2(p.x, p.z))))
+					st.set_normal(_floor_normal(ys, nx, nz, g))
 					st.add_vertex(p)
 					faces.append(p)
-	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.name = "CaveFloor"
 	mi.mesh = st.commit()
 	mi.material_override = _vertex_mat()
 	add_child(mi)
 	_collide(mi, faces, "offroad")
+
+
+## The floor's slope at grid corner `g`, from its neighbours' heights.
+func _floor_normal(ys: PackedFloat32Array, nx: int, nz: int, g: Vector2i) -> Vector3:
+	var h := ys[g.y * nx + g.x]
+	var l := _height_or(ys, nx, nz, g + Vector2i(-1, 0), h)
+	var r := _height_or(ys, nx, nz, g + Vector2i(1, 0), h)
+	var u := _height_or(ys, nx, nz, g + Vector2i(0, -1), h)
+	var dn := _height_or(ys, nx, nz, g + Vector2i(0, 1), h)
+	return Vector3(l - r, 2.0 * CELL, u - dn).normalized()
+
+
+## The height at grid corner `g`, or `h` if it's off the grid, missing, or
+## another level (a ledge above or below).
+func _height_or(ys: PackedFloat32Array, nx: int, nz: int, g: Vector2i, h: float) -> float:
+	if g.x < 0 or g.y < 0 or g.x >= nx or g.y >= nz:
+		return h
+	var y := ys[g.y * nx + g.x]
+	return h if is_nan(y) or absf(y - h) > 3.0 else y
+
+
+## 0..1, a soft blotchy pattern across the floor.
+func _mottle(p: Vector2) -> float:
+	var n := sin(p.x * 0.21 + sin(p.y * 0.13) * 1.7) * 0.5 + sin(p.y * 0.17 + sin(p.x * 0.11) * 2.1) * 0.5
+	return clampf(n * 0.5 + 0.5, 0.0, 1.0)
 
 
 func _vertex_mat() -> StandardMaterial3D:

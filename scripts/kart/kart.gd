@@ -16,14 +16,21 @@ signal sound_event(name: String)
 const GRAVITY := 34.0
 const HOP_SPEED := 4.6
 const DRIFT_MIN_SPEED := 8.0
+## Just into a drift, flicking the stick the other way still turns it round
+## (chaining a drift into one the other way).
+const DRIFT_FLIP_TIME := 0.2
 const DRIFT_START_WINDOW := 0.35
 ## Seconds a drift survives in the rough before it's lost.
 const ROUGH_GRACE := 0.12
 ## Tricks: press drift just after leaving a ramp or launch pad (within
 ## TRICK_WINDOW s) and your driver shows off; land it for a TRICK_BOOST s boost.
 ## (A hop doesn't count: you need real air, at least TRICK_MIN_UP m/s upward.)
-const TRICK_WINDOW := 0.3
+const TRICK_WINDOW := 0.4
 const TRICK_MIN_UP := 3.0
+## A press this long before leaving the ramp still counts (not just after).
+const TRICK_EARLY := 0.15
+## Shortest air that pays a trick boost.
+const TRICK_MIN_AIR := 0.3
 const TRICK_BOOST := 0.7
 ## Seconds of drifting to reach tier 1, 2, 3.
 const TIER_CHARGE := [0.0, 0.85, 1.8, 2.9]
@@ -66,6 +73,9 @@ const CLASSES := {50: [0.84, 0.9, 0.97], 100: [1.0, 1.0, 1.0], 150: [1.15, 1.1, 
 # Controls (set by an input node every frame).
 var throttle := 0.0
 var steer := 0.0
+## Where the player's stick actually points (steer is eased toward it), for
+## picking a drift's direction. NAN = not set (CPUs): use steer.
+var steer_want := NAN
 var drift_held := false
 ## Held in place (race countdown): engine revs but the kart doesn't move.
 var frozen := false
@@ -122,11 +132,15 @@ var spawn_transform := Transform3D.IDENTITY
 var _vertical := 0.0
 var _was_drift_held := false
 var _drift_turn := 0.0
+var _drift_age := 0.0
 var _hop_window := 0.0
 var _rough_time := 0.0
 ## Seconds left to start a trick (just left a ramp), and whether one is under way.
 var trick_window := 0.0
 var tricked := false
+var _air_t := 0.0     # seconds since it left the ground
+var _press_t := 9.0   # seconds since drift was last pressed
+var _racelog := OS.get_cmdline_user_args().has("--racelog")
 var _was_on_floor := true
 var _steer_smooth := 0.0
 var _events: Array[String] = []
@@ -277,7 +291,7 @@ var _net_fresh := false
 ## What a remote copy of this kart needs (see Race: sent ~30 times a second).
 func net_snapshot() -> Array:
 	var flags := (1 if drifting else 0) | (2 if boost_time > 0.0 else 0) | (4 if airborne else 0) \
-		| (8 if tricked else 0) | (16 if use_item else 0) | (32 if offroad else 0)
+		| (8 if tricked else 0) | (16 if use_item else 0) | (32 if offroad else 0) | (64 if rescue_time > 0.0 else 0)
 	var out := [global_position, heading, velocity, speed, _steer_smooth, throttle, flags,
 		drift_dir, drift_tier, spin_time, _net_events.duplicate(), item_active]
 	_net_events.clear()
@@ -298,6 +312,13 @@ func net_apply(s: Array) -> void:
 	tricked = flags & 8 != 0
 	use_item = flags & 16 != 0
 	offroad = flags & 32 != 0
+	# Gone (fell off, knocked out): hidden here too until it's back.
+	var gone := flags & 64 != 0
+	if gone != (rescue_time > 0.0):
+		rescue_time = 1.0 if gone else 0.0
+		visual.visible = not gone
+		if gone:
+			_puff()
 	drift_dir = s[7]
 	drift_tier = s[8]
 	spin_time = s[9]
@@ -410,6 +431,21 @@ func do_trick() -> void:
 		print("TRICK ", name)
 
 
+## Will the kart really be in the air for a bit after leaving the ground
+## going up at `up` m/s? Checks the ground under where it'll be in a
+## quarter second: off a ramp or over a crest it falls away; going up a
+## hill it's still right there.
+func _real_air(up: float) -> bool:
+	const AHEAD := 0.25
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var rise := up * AHEAD - 0.5 * GRAVITY * AHEAD * AHEAD
+	var p := global_position + flat * AHEAD + Vector3.UP * rise
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 2.0, p + Vector3.DOWN * 4.0)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or p.y - (hit.position as Vector3).y > 0.7
+
+
 ## The flash, so everyone can see a trick happen.
 func _trick_flash() -> void:
 	var flash := TrickFlash.new()
@@ -466,21 +502,37 @@ func _physics_process(delta: float) -> void:
 		trick_window = 0.0
 		if tricked:
 			tricked = false
-			if spin_time <= 0.0:
+			if _racelog:
+				print("TRICKLAND %s air %.2f" % [name, _air_t])
+			if spin_time <= 0.0 and _air_t >= TRICK_MIN_AIR:
 				give_boost(TRICK_BOOST)
 		# Holding drift as you land (off a jump): the drift catches on touchdown.
 		if drift_held and not drifting:
 			_hop_window = maxf(_hop_window, DRIFT_START_WINDOW)
 		_squash_v -= clampf(-_vertical * 0.5, 1.0, 6.0)
-	if not on_floor and _was_on_floor and _vertical <= 0.0:
-		_vertical = maxf(velocity.y, 0.0)  # carry ramp launch into the air
-		if _vertical > TRICK_MIN_UP:
+	_air_t = 0.0 if on_floor else _air_t + delta
+	if not on_floor and _was_on_floor:
+		var up := maxf(maxf(velocity.y, 0.0), _vertical)
+		# What the ground itself threw it up at (a hop of your own doesn't
+		# count, so hopping down a slope isn't a trick jump).
+		var ground_up := velocity.y - maxf(_vertical, 0.0)
+		_vertical = up   # carry ramp launch into the air
+		# Real air only: off a ramp or a crest, not a bump on the way up a
+		# hill (going up a slope fast is "upward" too, but the ground stays
+		# right under you).
+		if ground_up > TRICK_MIN_UP and _real_air(up):
+			if _racelog:
+				print("TRICKWIN %s at (%d, %d, %d) up %.1f" % [name, global_position.x, global_position.y, global_position.z, up])
 			trick_window = TRICK_WINDOW
 			tricked = false
+			# Pressed a moment before leaving the lip: that counts too.
+			if _press_t < TRICK_EARLY:
+				do_trick()
 
 	# Hop and drift.
 	var pressed := drift_held and not _was_drift_held
 	_was_drift_held = drift_held
+	_press_t = 0.0 if pressed else _press_t + delta
 	if pressed and on_floor and spin_time <= 0.0 and not frozen:
 		_vertical = HOP_SPEED
 		_hop_window = DRIFT_START_WINDOW
@@ -500,12 +552,21 @@ func _physics_process(delta: float) -> void:
 		drift_tier = 0
 		drift_charge = 0.0
 		_event("bump")
-	if not drifting and drift_held and _hop_window > 0.0 and absf(steer) > 0.3 and speed > DRIFT_MIN_SPEED:
+	var aim := steer if is_nan(steer_want) else steer_want
+	if not drifting and drift_held and _hop_window > 0.0 and absf(aim) > 0.3 and speed > DRIFT_MIN_SPEED:
 		drifting = true
-		drift_dir = int(signf(steer))
+		drift_dir = int(signf(aim))
+		_drift_age = 0.0
 		drift_charge = 0.0
 		drift_tier = 0
 		_drift_turn = absf(steer) * 0.5   # (carry on from the steering you had)
+	if drifting:
+		_drift_age += delta
+		if _drift_age < DRIFT_FLIP_TIME and aim * drift_dir < -0.5:
+			drift_dir = -drift_dir
+			_drift_turn = absf(aim) * 0.5
+			drift_charge = 0.0
+			drift_tier = 0
 	if drifting and (not drift_held or speed < DRIFT_MIN_SPEED * 0.6 or spin_time > 0.0):
 		if drift_held == false and drift_tier > 0 and spin_time <= 0.0:
 			give_boost(TIER_BOOST[drift_tier] * lerpf(0.8, 1.25, turbo_stat))

@@ -24,6 +24,8 @@ extends Node
 ##   --host               host on the LAN (ENet, port 24750)
 ##   --join=127.0.0.1     join that host
 ##   --autostart=N        host: start the vote once N players are in
+##   --battle=GAME[,TEAMS]  host: the autostarted vote is for a battle (hockey/loot/knockout; 4/2/0)
+##   --vote=ID            vote for this track / arena as soon as the vote opens
 ##   --quit-after=S       quit after S seconds (testing someone leaving mid-race)
 ##   --name=NAME
 
@@ -67,6 +69,15 @@ var vote_left := 0.0
 var votes := {}
 var vote_result := {}
 var race_cc := 150
+## What the vote (and the race it starts) is for: "race" (a track) or "battle"
+## (an arena, with the host's battle game and teams). The host sets
+## lobby_* in the lobby; the vote and the race carry them to everyone.
+var vote_mode := "race"
+var race_mode := "race"
+var race_game := "hockey"
+var race_teams := 4
+var lobby_game := "hockey"
+var lobby_teams := 4
 ## Guests: round trip to the host (ms), measured every second (ping / pong).
 var rtt_ms := 0.0
 var _ping_t := 0.0
@@ -74,6 +85,8 @@ var _ping_t := 0.0
 var _handlers := {}
 var _held: Array = []
 var _autostart := 0
+var _autostart_mode := "race"
+var _auto_vote := ""
 var _pending_steam := false
 var _name_from_args := false
 
@@ -141,6 +154,14 @@ func _ready() -> void:
 			get_tree().create_timer(a.trim_prefix("--quit-after=").to_float()).timeout.connect(get_tree().quit)
 		elif a.begins_with("--autostart="):
 			_autostart = a.trim_prefix("--autostart=").to_int()
+		elif a.begins_with("--battle="):
+			var b := a.trim_prefix("--battle=").split(",")
+			_autostart_mode = "battle"
+			lobby_game = b[0]
+			if b.size() > 1:
+				lobby_teams = b[1].to_int()
+		elif a.begins_with("--vote="):
+			_auto_vote = a.trim_prefix("--vote=")
 	var args := OS.get_cmdline_user_args()
 	var join_at := ""
 	for a in args:
@@ -245,7 +266,7 @@ func _use_peer(peer: MultiplayerPeer, as_host: bool, how: String) -> void:
 		connected.emit()
 		SteamService.set_status("Hosting an online race")
 		if _autostart == 1:   # (a test run on its own)
-			get_tree().create_timer(1.0).timeout.connect(start_vote)
+			get_tree().create_timer(1.0).timeout.connect(start_vote.bind(_autostart_mode))
 
 
 func leave() -> void:
@@ -313,7 +334,7 @@ func _on_hello(from: int, data: Dictionary) -> void:
 	if first:
 		send(from, &"welcome", true)
 	if _autostart > 0 and players.size() >= _autostart and not racing:
-		start_vote.call_deferred()
+		start_vote.call_deferred(_autostart_mode)
 
 
 ## Tell the others about a new driver / kart build (back from driver select).
@@ -332,7 +353,8 @@ func update_me() -> void:
 func start_race(track := "", cc := 150) -> void:
 	if mode != Mode.HOST:
 		return
-	var data := {"track": track if track != "" else GameSettings.track, "cc": cc, "difficulty": GameSettings.difficulty, "lineup": _make_lineup()}
+	var data := {"track": track if track != "" else GameSettings.track, "cc": cc, "difficulty": GameSettings.difficulty,
+		"mode": vote_mode, "game": lobby_game, "teams": lobby_teams, "lineup": _make_lineup()}
 	send(0, &"start", data)
 	_on_start(1, data)
 
@@ -341,6 +363,9 @@ func _on_start(_from: int, data: Dictionary) -> void:
 	race_track = str(data.track)
 	race_cc = int(data.get("cc", 150))
 	race_difficulty = str(data.difficulty)
+	race_mode = str(data.get("mode", "race"))
+	race_game = str(data.get("game", "hockey"))
+	race_teams = int(data.get("teams", 4))
 	lineup = data.lineup
 	_held.clear()
 	racing = true
@@ -357,21 +382,29 @@ func _on_start(_from: int, data: Dictionary) -> void:
 # voting in time counts as Random. Online races are 150cc, except, very
 # rarely, 100cc - and nobody sees which until the track is drawn.
 
-## Host: open the vote.
-func start_vote() -> void:
+## Host: open the vote: for a track ("race"), or for an arena ("battle":
+## the game and teams set in the lobby).
+func start_vote(what := "race") -> void:
 	if mode != Mode.HOST or voting or racing:
 		return
+	lobby_teams = BattleRules.fix_teams(lobby_game, lobby_teams)
 	var t := 4.0 if _autostart > 0 else VOTE_TIME   # (test runs don't wait around)
-	send(0, &"vote_start", t)
-	_on_vote_start(1, t)
+	var data := {"time": t, "mode": what, "game": lobby_game, "teams": lobby_teams}
+	send(0, &"vote_start", data)
+	_on_vote_start(1, data)
 
 
-func _on_vote_start(_from: int, seconds: float) -> void:
+func _on_vote_start(_from: int, data: Dictionary) -> void:
 	voting = true
 	votes.clear()
 	vote_result.clear()
-	vote_left = seconds
-	SteamService.set_status("Voting for a track")
+	vote_left = float(data.time)
+	vote_mode = str(data.mode)
+	lobby_game = str(data.game)
+	lobby_teams = int(data.teams)
+	SteamService.set_status("Voting for an arena" if vote_mode == "battle" else "Voting for a track")
+	if _auto_vote != "":
+		cast_vote.call_deferred(_auto_vote)
 	if get_tree().current_scene == null or get_tree().current_scene.scene_file_path != LOBBY_SCENE:
 		get_tree().paused = false
 		get_tree().change_scene_to_file(LOBBY_SCENE)
@@ -393,7 +426,7 @@ func cast_vote(track: String) -> void:
 func _on_vote(from: int, track: String) -> void:
 	if mode != Mode.HOST or not voting or not vote_result.is_empty():
 		return
-	if track != RANDOM and not TrackList.ids().has(track):
+	if track != RANDOM and not vote_ids().has(track):
 		track = RANDOM
 	votes[from] = track
 	send(0, &"votes", votes)
@@ -416,9 +449,10 @@ func _draw_vote() -> void:
 	var pick: int = ids[randi() % ids.size()]
 	var track: String = all[pick]
 	if track == RANDOM:
-		var t := TrackList.ids()
+		var t := vote_ids()
 		track = t[randi() % t.size()]
-	var cc := 100 if randf() < RARE_100CC else 150
+	# (Battles are always 150cc: the surprise is for races.)
+	var cc := 100 if vote_mode == "race" and randf() < RARE_100CC else 150
 	var result := {"pick": pick, "track": track, "cc": cc, "votes": all}
 	send(0, &"vote_result", result)
 	_on_vote_result(1, result)
@@ -426,6 +460,16 @@ func _draw_vote() -> void:
 	get_tree().create_timer(ROULETTE_TIME + 2.5).timeout.connect(func() -> void:
 		if mode == Mode.HOST and voting:
 			start_race(track, cc))
+
+
+## What can be voted for: the tracks, or (a battle) the arenas.
+func vote_ids() -> Array[String]:
+	if vote_mode != "battle":
+		return TrackList.ids()
+	var out: Array[String] = []
+	for a: Dictionary in TrackList.ARENAS:
+		out.append(str(a.id))
+	return out
 
 
 func _on_vote_result(_from: int, result: Dictionary) -> void:
@@ -487,7 +531,35 @@ func _make_lineup() -> Array:
 	for i in grid.size():
 		if grid[i] == null:
 			grid[i] = cpus.pop_front()
+	if vote_mode == "battle":
+		_make_teams(grid, humans.size())
 	return grid
+
+
+## Battle: everyone's side ("team" in each grid entry), decided here so it's
+## the same on every machine. Free-for-all: everyone their own. Teams: the
+## people spread across the teams in join order (host red, next blue...),
+## then the CPUs evening them up.
+func _make_teams(grid: Array, humans: int) -> void:
+	var teams := BattleRules.fix_teams(lobby_game, lobby_teams)
+	if teams <= 0:
+		for i in grid.size():
+			grid[i].team = i
+		return
+	var counts: Array[int] = []
+	counts.resize(teams)
+	for i in humans:
+		grid[HUMAN_SLOTS[i]].team = i % teams
+		counts[i % teams] += 1
+	for e: Dictionary in grid:
+		if e.has("team"):
+			continue
+		var best := 0
+		for t in teams:
+			if counts[t] < counts[best]:
+				best = t
+		e.team = best
+		counts[best] += 1
 
 
 # --- Messages --------------------------------------------------------------------------

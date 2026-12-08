@@ -12,6 +12,10 @@ static var cc := 100
 static var mode := "vs"
 ## Track id (see TrackList).
 static var track := "rink"
+## Battle: 2 or 4 teams, or 0 = free-for-all (see BattleRules.team_options).
+static var battle_teams := 4
+## Battle: which game ("hockey", "loot" or "knockout"; see TrackList.GAMES).
+static var battle_game := "hockey"
 ## (Laps are set per track: TrackList.laps.)
 ## Kart builds the player has made, per driver id (KartParts ids). A driver
 ## with no entry drives their signature build.

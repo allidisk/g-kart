@@ -11,6 +11,8 @@ var _inner := PackedVector2Array()
 var _centre := PackedVector2Array()
 ## Open tracks: the visible pieces of the centre line (no closing stretch).
 var _runs: Array[PackedVector2Array] = []
+## Stacked tracks: the floor each run is on (only yours is drawn).
+var _run_floor: Array[int] = []
 var _scale := 1.0
 var _offset := Vector2.ZERO
 
@@ -29,22 +31,33 @@ func _fit() -> void:
 	var walls := t.wall_outlines()
 	var pts := PackedVector2Array()
 	_runs.clear()
+	_run_floor.clear()
 	var run := PackedVector2Array()
+	var run_floor := 0
+	var step := t.length() / t.points.size()
 	for i in t.points.size():
 		var p := t.points[i]
 		pts.append(Vector2(p.x, p.z))
-		if t.on_map(i):
+		var f := t.map_floor(i * step)
+		if t.on_map(i) and (run.is_empty() or f == run_floor):
 			run.append(Vector2(p.x, p.z))
+			run_floor = f
 		elif run.size() > 1:
 			_runs.append(run)
+			_run_floor.append(run_floor)
 			run = PackedVector2Array()
+			if t.on_map(i):
+				run.append(Vector2(p.x, p.z))
+				run_floor = f
 		else:
 			run.clear()
 	if run.size() > 1:
 		_runs.append(run)
+		_run_floor.append(run_floor)
 	if t.is_open():   # (the grid and the run join up across the hidden stretch's ends)
-		if _runs.size() > 1:
+		if _runs.size() > 1 and _run_floor[-1] == _run_floor[0]:
 			var tail: PackedVector2Array = _runs.pop_back()
+			_run_floor.pop_back()
 			tail.append_array(_runs[0])
 			_runs[0] = tail
 		pts = PackedVector2Array()
@@ -84,18 +97,23 @@ func _draw() -> void:
 		draw_colored_polygon(_mapped(_inner), Color(0.09, 0.1, 0.27, 0.9))
 		draw_polyline(_closed(_mapped(_inner)), UIStyle.NAVY, 3.0, true)
 	var t := race.track
+	var mine := _floor_of(race.player)
 	if _outer.is_empty() and t.is_open():
-		for r in _runs:
-			draw_polyline(_mapped(r), Color(0.85, 0.93, 1.0), t.road_width * _scale, true)
+		for ri in _runs.size():
+			if _run_floor[ri] == mine:
+				draw_polyline(_mapped(_runs[ri]), Color(0.85, 0.93, 1.0), t.road_width * _scale, true)
 	elif _outer.is_empty() and not _centre.is_empty():
 		draw_polyline(_closed(_mapped(_centre)), Color(0.85, 0.93, 1.0), t.road_width * _scale, true)
 	# Start line across the road at offset 0 (open tracks: and each lap gate
 	# down the run, and the finish).
 	var lines: Array[float] = [0.0]
 	if t.is_open():
-		for g in race.laps:
-			lines.append(t.open_finish * (g + 1) / race.laps)
+		for g in range(1, race.laps):
+			lines.append(t.lap_gate(g, race.laps))
+		lines.append(t.open_finish)
 	for o in lines:
+		if t.map_floor(o) != mine:
+			continue
 		var a := t.to_local(t.point_at(o, -t.road_width * 0.5))
 		var b := t.to_local(t.point_at(o, t.road_width * 0.5))
 		draw_line(_map(Vector2(a.x, a.z)), _map(Vector2(b.x, b.z)), Color.WHITE, 4.0)
@@ -104,10 +122,17 @@ func _draw() -> void:
 	var order := race.standings()
 	for i in range(order.size() - 1, -1, -1):
 		var k: Kart = order[i]
-		if k == race.player:
+		if k == race.player or _floor_of(k) != mine:
 			continue
 		_dot(k, 12.0, Color.WHITE if i > 0 else UIStyle.GOLD)
 	_dot(race.player, 16.0, UIStyle.GOLD)
+
+
+## The floor kart k is on (stacked tracks; 0 elsewhere).
+func _floor_of(k: Kart) -> int:
+	if not race.info.has(k):
+		return 0
+	return race.track.map_floor(float(race.info[k].offset))
 
 
 ## A racer: their face icon (one uniform clip-art style for everyone, made by

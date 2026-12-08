@@ -75,6 +75,13 @@ func _ready() -> void:
 	_build_results()
 	if race.time_trial:
 		_setup_trial()
+	if race.battle:
+		# Kart Hockey: no laps, places or map; the scoreboard and clock instead.
+		for c: Control in [_lap_box, _place_box, _standings, _map.get_parent() as Control]:
+			c.visible = false
+		var b := BattleHUD.new()
+		b.race = race
+		_root.add_child(b)
 
 
 # --- Building ----------------------------------------------------------------------
@@ -314,6 +321,14 @@ func _build_results() -> void:
 func _process(delta: float) -> void:
 	if race == null or race.player == null:
 		return
+	if race.battle:
+		_update_drift(delta)
+		_update_item(delta)
+		_update_battle_callouts(delta)
+		if race.state == "finished":
+			for c: Control in [_drift, _item_box, _item_name]:
+				c.modulate.a = move_toward(c.modulate.a, 0.0, delta * 3.0)
+		return
 	var order := race.standings()
 	var place := order.find(race.player)
 	var d: Dictionary = race.info[race.player]
@@ -420,6 +435,24 @@ func _update_callouts(delta: float, finished: bool) -> void:
 		_finish_shown = true
 		var place := race.standings().find(race.player)
 		_show_callout("FINISH!", UIStyle.GOLD, 180, 2.2, UIStyle.time_text(float(race.info[race.player].finish)) if race.time_trial else "%s PLACE" % "".join(UIStyle.place_parts(place)))
+	_callout_t -= delta
+	if _callout_t <= 0.0:
+		_callout.modulate.a = move_toward(_callout.modulate.a, 0.0, delta * 4.0)
+		_sub_callout.modulate.a = _callout.modulate.a
+
+
+## Battle: the 3-2-1-GO countdown (goals and the end call out from KartHockey).
+func _update_battle_callouts(delta: float) -> void:
+	if race.waiting:
+		return
+	if race.state == "countdown":
+		var n := ceili(race.countdown_left())
+		if n != _last_count and n > 0 and n <= 3:
+			_last_count = n
+			_show_callout(str(n), [UIStyle.GREEN, UIStyle.GOLD, UIStyle.RED][n - 1], 220, 0.9)
+	elif not _go_shown:
+		_go_shown = true
+		_show_callout("GO!", UIStyle.GREEN, 240, 1.0, {"great": "GREAT START!", "good": "GOOD START", "early": "TOO EARLY!"}.get(race.start_result, ""))
 	_callout_t -= delta
 	if _callout_t <= 0.0:
 		_callout.modulate.a = move_toward(_callout.modulate.a, 0.0, delta * 4.0)

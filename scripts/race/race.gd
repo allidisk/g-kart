@@ -79,6 +79,18 @@ var items: ItemSystem
 ## Online (Online: a lobby's race): karts driven on other machines are
 ## puppets (Kart.remote); the host drives the CPUs and decides the finishes.
 var online := false
+## Battle: no laps; sides, a score and a clock (BattleRules: Kart Hockey,
+## Hot Loot or Knockout, set by the arena).
+var battle := false
+var rules: BattleRules
+## The rules if they're Kart Hockey (pucks and nets), else null.
+var hockey: KartHockey
+## Battle: 2 or 4 teams, or 0 = free-for-all.
+var battle_teams := 4
+## Which game: "hockey", "loot" or "knockout".
+var battle_rules := "hockey"
+## Battle: Kart -> side (a team, or in free-for-all each kart its own).
+var team_of := {}
 ## Online: still waiting for everyone to load (the countdown starts together).
 var waiting := false
 var _peer_of := {}      # Kart -> peer id (0 = CPU)
@@ -99,11 +111,17 @@ func _ready() -> void:
 	elif mode == "online":
 		mode = "vs"   # (left the lobby: an ordinary race)
 	grand_prix = mode == "grand_prix"
+	battle = mode == "battle" or (online and Online.race_mode == "battle")
 	track_id = Online.race_track if online else str(args.get("track", GameSettings.track))
 	if grand_prix:
 		if not GrandPrix.active:   # (started from the command line: a fresh cup)
 			GrandPrix.start(str(args.get("cup", GrandPrix.cup)))
 		track_id = GrandPrix.track()
+	if battle and not TrackList.is_arena(track_id):
+		track_id = TrackList.ARENAS[0].id
+	if battle:
+		battle_rules = Online.race_game if online else str(args.get("rules", GameSettings.battle_game))
+		battle_teams = BattleRules.fix_teams(battle_rules, Online.race_teams if online else int(args.get("teams", str(GameSettings.battle_teams))))
 	laps = int(args.get("laps", str(TrackList.laps(track_id))))
 	time_trial = mode == "time_trial"
 	cc = 100 if time_trial else (Online.race_cc if online else int(args.get("cc", GameSettings.cc)))
@@ -112,6 +130,8 @@ func _ready() -> void:
 	_make_environment()
 	track = TrackList.make(track_id)
 	track.name = "Track"
+	if battle:   # (an arena builds what the game needs: nets only for hockey)
+		track.set_meta("battle_rules", battle_rules)
 	add_child(track)
 	track.build()
 	Kart.kill_y = track.global_position.y + track.kill_y
@@ -128,7 +148,7 @@ func _ready() -> void:
 			var role := "cpu" if peer == 0 and Online.is_host() else "remote"
 			if peer == Online.local_id():
 				role = "me"
-			grid.append([Roster.find(str(e.driver)), e.build, role, peer])
+			grid.append([Roster.find(str(e.driver)), e.build, role, peer, int(e.get("team", 0))])
 	else:
 		var roster := Roster.all()
 		var want := str(args.get("driver", GameSettings.driver if GameSettings.driver != "" else roster[0].id))
@@ -155,7 +175,15 @@ func _ready() -> void:
 		k.setup(def, grid[slot][1])
 		k.remote = role == "remote"
 		add_child(k)
-		k.global_transform = track.transform_at(-6.0 - slot * 6.0, 0.0 if time_trial else (-5.0 if slot % 2 == 0 else 5.0))
+		if battle:
+			# (Online: the host decided the sides, the same for everyone.)
+			var team: int = grid[slot][4] if online else _battle_team(slot, role == "me", grid.size())
+			team_of[k] = team
+			k.global_transform = track.global_transform * (track.call("battle_spawn", team, _team_count(team) - 1, battle_teams) as Transform3D)
+		else:
+			# (--start=<m>: debug, the grid that far down the track, to test one stretch.)
+			var start_at := float(str(args.get("start", "0")))
+			k.global_transform = track.transform_at(start_at - 6.0 - slot * 6.0, 0.0 if time_trial else (-5.0 if slot % 2 == 0 else 5.0))
 		k.heading = k.rotation.y
 		k.spawn_transform = k.global_transform
 		k.frozen = true
@@ -166,7 +194,12 @@ func _ready() -> void:
 		if is_player and not args.has("autopilot"):
 			k.add_child(KartPlayerInput.new())
 		elif role != "remote":
-			k.add_child(_make_cpu(def.id))
+			if battle:
+				var bc := BattleCPU.new()
+				bc.difficulty = difficulty
+				k.add_child(bc)
+			else:
+				k.add_child(_make_cpu(def.id))
 		if is_player:
 			player = k
 			k.voice.loud = true
@@ -201,6 +234,18 @@ func _ready() -> void:
 	items.race = self
 	add_child(items)
 	track.attach(self)
+	if battle:
+		match battle_rules:
+			"loot":
+				rules = HotLoot.new()
+			"knockout":
+				rules = Knockout.new()
+			_:
+				hockey = KartHockey.new()
+				rules = hockey
+		rules.name = "Rules"
+		rules.race = self
+		add_child(rules)
 	var music := RaceMusic.new()
 	music.name = "Music"
 	add_child(music)
@@ -213,10 +258,23 @@ func _ready() -> void:
 			clip_cam.pool = karts   # the title screen's attract reel: cut between everyone
 		add_child(clip_cam)
 		clip_cam.current = true
+	if args.has("overhead"):
+		# Debug: --overhead=<metres across>: look straight down on the whole
+		# track (ceilings and anything high hidden), no HUD. For layout checks.
+		var top := Camera3D.new()
+		top.projection = Camera3D.PROJECTION_ORTHOGONAL
+		top.size = float(args.overhead) if str(args.overhead).is_valid_float() else 200.0
+		add_child(top)
+		top.look_at_from_position(track.to_global(Vector3(0, 150, 0)), track.to_global(Vector3.ZERO), -track.global_basis.z)
+		top.current = true
+		for n in track.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			if (mi.global_transform * mi.get_aabb()).position.y > 6.0:
+				mi.visible = false
 	hud = RaceHUD.new()
 	hud.race = self
 	add_child(hud)
-	hud.visible = not args.has("clip")
+	hud.visible = not args.has("clip") and not args.has("overhead")
 	if not args.has("clip"):
 		var pause := PauseMenu.new()
 		pause.race = self
@@ -254,7 +312,8 @@ func _physics_process(delta: float) -> void:
 				_cheer(1.0)
 		"racing", "finished":
 			race_time += delta
-	_track_progress()
+	if not battle:
+		_track_progress()
 	_update_jumbotron()
 	var mine: float = info[player].progress
 	for k in karts:
@@ -393,9 +452,14 @@ func _net_peer_left(id: int) -> void:
 		k.remote = false
 		k.frozen = state == "countdown" or waiting
 		k.velocity = k._net_vel
-		var cpu := _make_cpu((k.get_meta("def") as CharacterDef).id)
-		cpu.others = karts
-		k.add_child(cpu)
+		if battle:
+			var bc := BattleCPU.new()
+			bc.difficulty = difficulty
+			k.add_child(bc)
+		else:
+			var cpu := _make_cpu((k.get_meta("def") as CharacterDef).id)
+			cpu.others = karts
+			k.add_child(cpu)
 		if _args().has("racelog"):
 			print("TAKEOVER %s" % (k.get_meta("def") as CharacterDef).id)
 	_net_check_loaded()
@@ -581,7 +645,10 @@ func _open_progress(k: Kart, d: Dictionary, off: float) -> void:
 	if u >= track.open_finish:
 		now = laps + 1
 	elif u >= 0.0:
-		now = mini(1 + int(u / (track.open_finish / laps)), laps)
+		now = 1
+		for g in range(1, laps):
+			if u >= track.lap_gate(g, laps):
+				now = g + 1
 	while d.lap < now:
 		d.lap += 1
 		if k == player and d.lap >= 2:
@@ -654,6 +721,17 @@ func best_lap() -> float:
 ## Karts in race order: finishers first (by time), then by distance covered.
 func standings() -> Array[Kart]:
 	var out: Array[Kart] = karts.duplicate()
+	if battle and rules and not rules.score.is_empty():
+		# Battle: by side score, then each kart's own points.
+		out.sort_custom(func(a: Kart, b: Kart) -> bool:
+			var sa: float = rules.score[int(team_of[a])]
+			var sb: float = rules.score[int(team_of[b])]
+			if sa != sb:
+				return sa > sb
+			if team_of[a] != team_of[b]:
+				return int(team_of[a]) < int(team_of[b])
+			return float(rules.points.get(a, 0.0)) > float(rules.points.get(b, 0.0)))
+		return out
 	out.sort_custom(func(a: Kart, b: Kart) -> bool:
 		var fa: float = info[a].finish
 		var fb: float = info[b].finish
@@ -747,11 +825,62 @@ func _update_jumbotron() -> void:
 	var def: CharacterDef = lead.get_meta("def")
 	var who := player_name(lead)
 	jt.leader_name = who if who != "" else def.display_name
+	if battle and rules and not rules.side_names.is_empty():
+		var side := int(team_of[lead])
+		jt.leader_name = rules.side_names[side].to_upper() + (" TEAM" if battle_teams > 0 else "")
+		jt.caption = "GET READY" if state == "countdown" else rules.score_text()
+		return
 	match state:
 		"countdown":
 			jt.caption = "GET READY"
 		_:
 			jt.caption = "LAP %d/%d" % [clampi(info[lead].lap, 1, laps), laps] if info[lead].finish < 0.0 else "WINNER!"
+
+
+## Battle: teammates (never true outside Battle).
+func same_team(a: Kart, b: Kart) -> bool:
+	return battle and team_of.has(a) and team_of.has(b) and int(team_of[a]) == int(team_of[b])
+
+
+## Battle: which side the next kart joins. You're always on the first
+## (red); everyone else fills the teams in turn, evenly. Free-for-all: every
+## kart is its own side (you're side 0).
+func _battle_team(_slot: int, me: bool, total: int) -> int:
+	if me:
+		_me_on_team = true
+		return 0
+	if battle_teams <= 0:
+		var side := 1
+		while side in team_of.values():
+			side += 1
+		return side
+	var counts: Array[int] = []
+	counts.resize(battle_teams)
+	for t: int in team_of.values():
+		counts[t] += 1
+	var best := -1
+	var order: Array[int] = []
+	for t in battle_teams:
+		order.append((t + 1) % battle_teams)
+	for t: int in order:
+		# (Red keeps a place for you until you're on it.)
+		var cap: int = ceili(total / float(battle_teams)) - (1 if t == 0 and not _me_on_team else 0)
+		if counts[t] >= cap:
+			continue
+		if best < 0 or counts[t] < counts[best]:
+			best = t
+	return maxi(best, 0)
+
+
+var _me_on_team := false
+
+
+func _team_count(team: int) -> int:
+	var n := 0
+	for t: int in team_of.values():
+		if t == team:
+			n += 1
+	return n
 
 
 func _make_cpu(id: String) -> KartCPU:
@@ -760,3 +889,8 @@ func _make_cpu(id: String) -> KartCPU:
 	cpu.id = id
 	cpu.difficulty = difficulty
 	return cpu
+
+
+## A command-line option's value ("" if not given).
+func args_get(key: String) -> String:
+	return str(_args().get(key, ""))

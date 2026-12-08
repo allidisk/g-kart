@@ -10,6 +10,9 @@
 #         grand_prix - mode menu: Grand Prix (cuts round the pack at the finish;
 #                      shown under "coming soon" until the mode exists).
 #         track_<id> - track menu: a kart racing round that track.
+#         battle     - mode menu: Battle (Kart Hockey, cutting round the teams).
+#         game_<id>  - game menu (Battle): that game being played.
+#         arena_<id> - arena menu (Battle): a kart playing in that arena.
 # Renders come out at 1600x900; mode previews play in a ~920x510 frame, so
 # they're scaled to 960x540 (sharp there, and much smaller files).
 G="${GODOT:-/c/Users/Jojo/Documents/Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe}"
@@ -29,7 +32,20 @@ track_heist|1110|330|8|960x540|--clip --autopilot --laps=2 --driver=captain --tr
 track_carpet|560|330|8|960x540|--clip --autopilot --laps=3 --driver=tingot --track=carpet
 track_mountain|690|330|8|960x540|--clip --autopilot --laps=3 --driver=orange_guy --track=mountain
 track_house|180|330|8|960x540|--clip --autopilot --laps=3 --driver=hop --track=house
-track_cave|300|330|8|960x540|--clip --autopilot --laps=3 --driver=captain --track=cave"
+track_cave|300|330|8|960x540|--clip --autopilot --laps=3 --driver=captain --track=cave
+track_dungeon|600|330|8|960x540|--clip --autopilot --laps=3 --driver=captain --track=dungeon
+track_galaxy|1380|330|8|960x540|--clip --autopilot --laps=2 --driver=captain --track=galaxy
+track_downhill|150|330|8|960x540|--clip --autopilot --driver=hop --track=downhill --start=2420
+track_gkc|150|330|8|960x540|--clip --autopilot --driver=gobby --track=gkc --start=2700
+battle|240|300|8|960x540|--clip=attract --mode=battle --track=rink_battle --rules=hockey --autopilot --driver=gobby
+arena_rink|300|330|8|960x540|--clip --mode=battle --autopilot --driver=blue_guy --track=rink_battle --rules=hockey
+arena_basement|300|330|8|960x540|--clip --mode=battle --track=basement --rules=knockout --teams=4 --autopilot --driver=share_dude
+arena_museum|520|330|8|960x540|--clip --mode=battle --track=museum --rules=loot --teams=0 --autopilot --driver=aero_guard
+arena_skatepark|300|330|8|960x540|--clip --mode=battle --track=skatepark --rules=loot --teams=0 --autopilot --driver=tingot
+arena_mosh|300|330|8|960x540|--clip --mode=battle --track=mosh --rules=knockout --teams=0 --autopilot --driver=hop
+arena_landing|300|330|8|960x540|--clip --mode=battle --track=landing --rules=loot --teams=0 --autopilot --driver=captain
+game_loot|330|300|8|960x540|--clip --mode=battle --track=basement --rules=loot --teams=0 --autopilot --driver=captain
+game_knockout|360|300|8|960x540|--clip --mode=battle --track=rink_battle --rules=knockout --teams=2 --autopilot --driver=tingot"
 
 echo "$CLIPS" | while IFS='|' read -r name start len q size opts; do
 	[ -z "$name" ] && continue

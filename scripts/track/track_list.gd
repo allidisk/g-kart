@@ -13,7 +13,45 @@ const TRACKS := [
 	{"id": "mountain", "name": "Mount Bingit", "laps": 3, "desc": "One run, top to bottom: down the ridge, across the frozen lake, the forest switchbacks, the ski jump, the avalanche shed and the village to the lodge. Each lap is a stretch of the mountain.", "clip": "res://ui/clips/track_mountain.ogv"},
 	{"id": "house", "name": "Hop's House", "laps": 3, "desc": "Shrunk to toy size, racing Hop's cardboard track through his house at night: up the books onto the bed, off into the laundry, under the kitchen table, under the couch and down the hallway.", "clip": "res://ui/clips/track_house.ogv"},
 	{"id": "cave", "name": "Cave Circuit", "laps": 3, "desc": "Down from the cave mouth into the dark, lit by Glowbuds: the fungus grove, the crystal wall (break it with an item for a shortcut), the causeway over the deep pool, the Drip Bat cavern, the ledge and the leap into the sleeping Matriarch's arena, and the long ore climb back up.", "clip": "res://ui/clips/track_cave.ogv"},
+	{"id": "dungeon", "name": "Bingit Quest", "laps": 3, "desc": "Down three floors of the dungeon from Bingit Hockey's secret quest: hunters, turret galleries, pinball bumpers, the shop, the maze and the incinerator. Each lap ends by dropping through the trapdoor to the floor below; the finish is in the secret room.", "clip": "res://ui/clips/track_dungeon.ogv"},
+	{"id": "galaxy", "name": "Galaxy Cruise", "laps": 2, "desc": "A lap of a space cruise liner and the moon it's passing: the hangar, the promenade, round the pool dome, out of the bow onto the glass star bridge, across the moon (low gravity, meteors), the comet jump, the sail spar in the solar wind and down the engine corkscrew.", "clip": "res://ui/clips/track_galaxy.ogv"},
+	{"id": "downhill", "name": "Rainbow Downhill", "laps": 1, "desc": "One run down a tiny planet in space: purple crystals, green jungle, gray moon rocks, cyan ice, glass bridges over the lava, the blue lagoon, lavender fields and yellow dunes. Designed by a friend of G-Kart.", "clip": "res://ui/clips/track_downhill.ogv"},
+	{"id": "gkc", "name": "G-Kart Circuit", "laps": 2, "desc": "The grand finale: a lap of every game. Bingit's ice arena, Echo's museum and its roof jump, Hop's concert, Seedling's rocket garden, Share's house and Tingot's game show, each packed with its own fans, then every fan together on Celebration Boulevard.", "clip": "res://ui/clips/track_gkc.ogv"},
 ]
+
+
+## Battle games (Battle mode): picked first, then an arena; every arena
+## plays every game. clip: the menu video.
+const GAMES := [
+	{"id": "hockey", "name": "Kart Hockey", "desc": "Shove or blast the pucks into a rival team's net. Most goals at the buzzer wins.", "clip": "res://ui/clips/battle.ogv"},
+	{"id": "loot", "name": "Hot Loot", "desc": "Grab the prize (each arena has its own: the TV remote in the Basement) and hang on to it: every second you hold it counts. Get hit by an item and you drop it. Most seconds at the buzzer wins.", "clip": "res://ui/clips/game_loot.ogv"},
+	{"id": "knockout", "name": "Knockout", "desc": "Three hearts each; every item hit takes one. Knock a rival out for a point (they're back a moment later). Most knockouts at the buzzer wins.", "clip": "res://ui/clips/game_knockout.ogv"},
+]
+
+
+## Battle arenas (Battle mode). Same fields as tracks.
+const ARENAS := [
+	{"id": "rink_battle", "name": "The Rink", "desc": "Bingit's whole rink: wide open ice, bumpers, low walls, tunnels along the boards and a pair of teleporters.", "clip": "res://ui/clips/arena_rink.ogv", "music": "res://audio/mus/bingit_track_loop.ogg"},
+	{"id": "basement", "name": "The Basement", "desc": "Share Simulator's basement hangout, shrunk to toy size: under the coffee table and the couch, round the seats, past the vending machine and the rumbling water heater.", "clip": "res://ui/clips/arena_basement.ogv"},
+	{"id": "museum", "name": "The Museum", "desc": "Project Echo's museum: the atrium under the skylight, weaving round the gallery's paintings, the statues, the gem vault's blinking laser gates and the space hall's turntable round the meteorite.", "clip": "res://ui/clips/arena_museum.ogv"},
+	{"id": "skatepark", "name": "Big Air Park", "desc": "Tingot's skate contest, live on TV: ride the half-pipe, the funbox, the bowl, the tabletop jump and the street deck, with kickers everywhere to trick off. The crowd's watching and the big screen shows whoever's got the most air.", "clip": "res://ui/clips/arena_skatepark.ogv"},
+	{"id": "mosh", "name": "The Mosh Pit", "desc": "Front row at Hop and Binn's concert, and everything moves to the beat: speakers that thump you away, a beat floor that pops you up, a spinning mosh circle, crowd-surf lanes and a stage-dive off the catwalk.", "clip": "res://ui/clips/arena_mosh.ogv"},
+	{"id": "landing", "name": "Landing Zone", "desc": "The Captain's ship has landed where the biomes meet: slide on the snow's ice, dodge the desert's sand funnel and sandstorms, the marsh's sinking mud, the garden's snapping plants, and the Bounceling hopping round the meadow.", "clip": "res://ui/clips/arena_landing.ogv"},
+]
+
+
+static func game_info(id: String) -> Dictionary:
+	for g: Dictionary in GAMES:
+		if g.id == id:
+			return g
+	return GAMES[0]
+
+
+static func is_arena(id: String) -> bool:
+	for t: Dictionary in ARENAS:
+		if t.id == id:
+			return true
+	return false
 
 
 static func ids() -> Array[String]:
@@ -24,7 +62,7 @@ static func ids() -> Array[String]:
 
 
 static func info(id: String) -> Dictionary:
-	for t: Dictionary in TRACKS:
+	for t: Dictionary in TRACKS + ARENAS:
 		if t.id == id:
 			return t
 	return TRACKS[0]
@@ -40,12 +78,32 @@ static func make(id: String) -> Track:
 			return MountainTrack.new()
 		"cave":
 			return CaveTrack.new()
+		"dungeon":
+			return DungeonTrack.new()
+		"galaxy":
+			return GalaxyTrack.new()
+		"downhill":
+			return RainbowTrack.new()
+		"gkc":
+			return GkcTrack.new()
 		"house":
 			return HouseTrack.new()
 		"carpet":
 			return CarpetTrack.new()
 		"heist":
 			return HeistTrack.new()
+		"rink_battle":
+			return RinkBattleTrack.new()
+		"museum":
+			return MuseumArena.new()
+		"landing":
+			return LandingArena.new()
+		"mosh":
+			return MoshArena.new()
+		"skatepark":
+			return SkateArena.new()
+		"basement":
+			return BasementArena.new()
 		_:
 			return RinkTrack.new()
 

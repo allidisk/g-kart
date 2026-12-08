@@ -10,20 +10,28 @@ uniform vec4 dirt_dark : source_color = vec4(0.5, 0.38, 0.25, 1.0);
 uniform vec4 dirt_light : source_color = vec4(0.74, 0.59, 0.41, 1.0);
 uniform float road_width = 18.0;
 
+// (A sin-free hash: stays random far along the track, where big UV.y
+// values made the old one repeat in squares.)
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453);
+	p = fract(p * vec2(0.1031, 0.1030));
+	p += dot(p, p.yx + 33.33);
+	return fract((p.x + p.y) * p.x);
 }
 
 float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
+// Each layer turned a different way, so no square grid shows through.
+const mat2 TURN_A = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+const mat2 TURN_B = mat2(vec2(0.5, -0.87), vec2(0.87, 0.5));
+
 void fragment() {
-	vec2 m = vec2(UV.x * road_width, UV.y);
-	float n = noise(m * 0.35) * 0.6 + noise(m * 1.3) * 0.4;
+	vec2 m = vec2(UV.x * road_width, mod(UV.y, 4096.0));
+	float n = noise(TURN_A * m * 0.35) * 0.6 + noise(TURN_B * m * 1.3) * 0.4;
 	vec3 col = mix(dirt_dark.rgb, dirt_light.rgb, smoothstep(0.25, 0.8, n));
 	col = mix(col, dirt.rgb, 0.35);
 	// Worn ruts where wheels run.
@@ -37,6 +45,7 @@ void fragment() {
 }
 
 void light() {
-	float lit = step(0.05, dot(NORMAL, LIGHT)) * ATTENUATION;
-	DIFFUSE_LIGHT += ALBEDO * mix(0.62, 1.0, lit) * LIGHT_COLOR / PI * 1.1;
+	float fall = LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION;   // (lamps fade with distance, shade side too)
+	float lit = step(0.05, dot(NORMAL, LIGHT)) * (LIGHT_IS_DIRECTIONAL ? ATTENUATION : 1.0);
+	DIFFUSE_LIGHT += ALBEDO * mix(0.62, 1.0, lit) * fall * LIGHT_COLOR / PI * 1.1;
 }

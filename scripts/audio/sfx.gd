@@ -68,6 +68,11 @@ const SOUNDS := {
 	"lap": [[K + "digital/twoTone1.ogg"], -5.0, 0.0],
 	"final_lap": [[K + "digital/zapThreeToneUp.ogg"], -4.0, 0.0],
 	"finish": [[K + "digital/powerUp12.ogg"], -3.0, 0.0],
+	# Kart Hockey (Battle)
+	"goal": [["voices/bingit/goalCheer.ogg"], 0.0, 0.0],
+	"puck_hit": [["voices/bingit/checkHit.ogg"], -3.0, 0.08],
+	"bumper": [["voices/bingit/checkPush.ogg"], -2.0, 0.08],
+	"teleport": [[K + "scifi/forceField_003.ogg"], -5.0, 0.05],
 	# Menus
 	"ui_move": [[K + "interface/select_001.ogg", K + "interface/select_002.ogg"], -8.0, 0.03],
 	"ui_ok": [[K + "interface/confirmation_002.ogg"], -6.0, 0.0],

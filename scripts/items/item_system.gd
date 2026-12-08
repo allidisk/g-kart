@@ -74,6 +74,8 @@ const BEAT_BOOSTS := [0.7, 1.1, 1.8]
 ## Sonar Pulse: how long karts ahead are blinded (s), how far ahead it reaches (m of track).
 const SONAR_TIME := 4.0
 const SONAR_REACH := 400.0
+## Battle: the Sonar Pulse blinds every rival this close (no "ahead" there).
+const BATTLE_SONAR_REACH := 70.0
 
 signal item_used(kart: Kart, id: String)
 
@@ -106,6 +108,15 @@ func _ready() -> void:
 	if race.time_trial:
 		return   # Time Trial: no item boxes, just driving
 	var n := 0
+	if t.has_method("item_spots"):   # (a battle arena: boxes on its own spots)
+		for p: Vector3 in t.call("item_spots"):
+			var b := ItemBox.new()
+			b.palette = n
+			n += 1
+			add_child(b)
+			b.global_position = t.to_global(p)
+			boxes.append(b)
+		return
 	for row: Array in t.item_rows():
 		var f: float = row[0]
 		for lane: float in row[1]:
@@ -264,7 +275,7 @@ func _use(k: Kart, id: String, extra := {}) -> void:
 			add_child(w)
 		"slow_mo":
 			for o in race.karts:
-				if o != k and not o.finished and strike(o):
+				if o != k and not o.finished and strike(o, k, false):
 					o.slowmo_time = SLOWMO_TIME
 					if _log:
 						print("SLOWMO %6.2f %s" % [race.race_time, _id(o)])
@@ -298,14 +309,19 @@ static func _id(k: Kart) -> String:
 ## took the hit instead (the bubble pops).
 ## Online, karts driven on another machine never take hits here: the same
 ## item is running over there too, and lands on that screen.
-func strike(k: Kart) -> bool:
+## `by`: whose item it is (Battle teams: teammates' items don't hurt).
+func strike(k: Kart, by: Kart = null, harm := true) -> bool:
 	if k.remote or k.rescue_time > 0.0:   # (being rescued: not there to hit)
+		return false
+	if by != null and by != k and race.same_team(by, k):
 		return false
 	if _bubbles.has(k):
 		_pop_bubble(k)
 		Online.send(0, &"pop", race.karts.find(k))
 		if _log:
 			print("BLOCK %6.2f %s" % [race.race_time, _id(k)])
+		return false
+	if race.rules and not race.rules.hit(k, by, harm):   # (Battle: knocked out already, just respawned...)
 		return false
 	return true
 
@@ -361,7 +377,7 @@ func _shockwave(user: Kart) -> void:
 		var away := k.global_position - user.global_position
 		away.y = 0.0
 		var d := away.length()
-		if d < SHOCK_RADIUS and strike(k):
+		if d < SHOCK_RADIUS and strike(k, user):
 			var strength := 1.0 - d / SHOCK_RADIUS * 0.5
 			k.push += away.normalized() * SHOCK_PUSH * strength * k.knock
 			k.speed *= 1.0 - SHOCK_SLOW * strength
@@ -375,7 +391,7 @@ func _shockwave(user: Kart) -> void:
 
 ## Distance along the track's centre line of the point nearest `p`.
 func track_offset(p: Vector3) -> float:
-	return race.track.curve.get_closest_offset(race.track.to_local(p))
+	return race.track.nearest_offset(race.track.to_local(p))
 
 
 ## How far right of the centre line `p` is, at track offset `off`.
@@ -392,6 +408,8 @@ func track_point(off: float, lane: float) -> Vector3:
 
 ## The kart one place ahead of `k` that's still racing (null if `k` leads).
 func kart_ahead(k: Kart) -> Kart:
+	if race.battle:
+		return _nearest_rival(k, true)
 	var order := race.standings()
 	var i := order.find(k) - 1
 	while i >= 0:
@@ -403,10 +421,44 @@ func kart_ahead(k: Kart) -> Kart:
 
 ## The leading kart still racing; if that's `k`, the one behind it.
 func leader(k: Kart) -> Kart:
+	if race.battle:
+		# The nearest kart of the best team that isn't yours.
+		var order := race.standings()
+		for o in order:
+			if not race.same_team(o, k):
+				var best: Kart = null
+				for c in order:
+					if race.same_team(c, o) and (best == null or c.global_position.distance_to(k.global_position) < best.global_position.distance_to(k.global_position)):
+						best = c
+				return best
+		return null
 	for o in race.standings():
 		if not o.finished and o != k:
 			return o
 	return null
+
+
+## Battle: the nearest rival (not a teammate); `in_front` prefers one in
+## front of `k` (any rival if nobody is).
+func _nearest_rival(k: Kart, in_front: bool) -> Kart:
+	var fwd := _flat_forward(k)
+	var best: Kart = null
+	var best_front: Kart = null
+	var bd := INF
+	var bfd := INF
+	for o in race.karts:
+		if o == k or race.same_team(o, k):
+			continue
+		var to := o.global_position - k.global_position
+		to.y = 0.0
+		var d := to.length()
+		if d < bd:
+			bd = d
+			best = o
+		if in_front and d > 0.1 and to.normalized().dot(fwd) > 0.5 and d < bfd:
+			bfd = d
+			best_front = o
+	return best_front if best_front != null else best
 
 
 ## The Homing Bomb goes off: spins out and shoves everyone in reach.
@@ -417,7 +469,7 @@ func _explode(bomb: Node3D) -> void:
 	for k in race.karts:
 		var away := k.global_position - at
 		away.y = 0.0
-		if away.length() < BOMB_RADIUS and strike(k):
+		if away.length() < BOMB_RADIUS and strike(k, bomb.get("owner_kart") as Kart):
 			k.spin_out(BOMB_SPIN)
 			_gloat(bomb.get("owner_kart") as Kart, k)
 			k.push += away.normalized() * BOMB_PUSH * k.knock
@@ -443,7 +495,9 @@ func _sonar(user: Kart) -> void:
 		if k == user or k.finished:
 			continue
 		var ahead: float = race.info[k].progress - mine
-		if ahead > 0.0 and ahead < SONAR_REACH and strike(k):
+		if race.battle:   # (no "ahead" in an arena: every rival within reach)
+			ahead = 1.0 if user.global_position.distance_to(k.global_position) < BATTLE_SONAR_REACH else -1.0
+		if ahead > 0.0 and ahead < SONAR_REACH and strike(k, user, false):
 			k.blind_time = SONAR_TIME
 			Sfx.at(k, "blind", 0.0, 1.0, true)
 			if k.driver:
@@ -470,7 +524,7 @@ func _whistle_pull(user: Kart, radius: float) -> void:
 		var to := user.global_position - k.global_position
 		to.y = 0.0
 		var d := to.length()
-		if d < radius and d > 0.5 and strike(k):
+		if d < radius and d > 0.5 and strike(k, user, false):
 			k.push += to.normalized() * WHISTLE_PULL * clampf(d / 6.0, 0.5, 1.2)
 			k.speed *= WHISTLE_SLOW
 			if k.driver:
@@ -481,7 +535,7 @@ func _whistle_pull(user: Kart, radius: float) -> void:
 
 ## A kart is hit by something that spins it out (`by`: whose item it was).
 func hit(k: Kart, seconds: float, by: Kart = null) -> void:
-	if not strike(k):
+	if not strike(k, by):
 		return
 	k.spin_out(seconds)
 	Sfx.at(k, "hit", 0.0, 1.0, true)
@@ -758,7 +812,7 @@ class Chip extends Node3D:
 			if k.skid_time > 0.0 or k.spin_time > 0.0:
 				continue
 			if ItemSystem._flat_dist(k.global_position, global_position) < 1.2:
-				if system.strike(k):
+				if system.strike(k, owner_kart):
 					k.skid(CHIP_SKID)
 					Sfx.at(k, "chips_slip", 0.0, 1.0, true)
 					k.speed *= 0.85
@@ -810,7 +864,7 @@ class PlantBait extends Node3D:
 			if k == owner_kart and _age < 1.5:
 				continue
 			if ItemSystem._flat_dist(k.global_position, global_position) < 1.6:
-				if system.strike(k):
+				if system.strike(k, owner_kart):
 					_victim = k
 					k.hold(BAIT_HOLD)
 					Sfx.at(k, "chomp", 0.0, 1.0, true)
@@ -932,10 +986,22 @@ class Homer extends Node3D:
 	var life := 12.0
 	var direct := false
 	var _fwd := Vector3.FORWARD
+	## Battle: flying free over the arena (no track), at height _y.
+	const FREE_TURN := 2.6
+	var _free := false
+	var _y := 0.0
 
 	## Start just ahead of (or behind, if `ahead` < 0) the kart `from`.
 	func launch(from: Kart, ahead := 2.5) -> void:
 		var p := from.global_position
+		if system.race.battle:
+			# An arena has no track to follow: fly free, from in front of the kart.
+			_free = true
+			_fwd = ItemSystem._flat_forward(from)
+			var side := _fwd.cross(Vector3.UP) * (float(int(get("slot")) - 1) * 1.4 if get("slot") != null else 0.0)
+			_y = p.y + height
+			global_position = p + _fwd * maxf(ahead, 2.0) + side + Vector3.UP * height
+			return
 		off = system.track_offset(p)
 		lane = clampf(system.lane_of(p, off), -6.0, 6.0)
 		off += ahead
@@ -947,11 +1013,28 @@ class Homer extends Node3D:
 		if target == null or not is_instance_valid(target) or target.finished:
 			target = null
 		var before := global_position
+		if _free:
+			# Battle: steer round toward the target (a turn limit, so it can be
+			# dodged), at its flying height; straight on with no target.
+			if target:
+				var aim := target.global_position + Vector3.UP * minf(height, 0.7)
+				var to := aim - global_position
+				if to.length() < 1.3:
+					return true
+				var want := Vector3(to.x, 0.0, to.z).normalized()
+				var ang := _fwd.signed_angle_to(want, Vector3.UP)
+				_fwd = _fwd.rotated(Vector3.UP, clampf(ang, -FREE_TURN * delta, FREE_TURN * delta))
+				if Vector2(to.x, to.z).length() < DIRECT_AT:
+					_y = move_toward(_y, aim.y, 4.0 * delta)
+			global_position += _fwd * speed * delta
+			global_position.y = _y
+			return false
 		if target and not direct:
 			var tp := target.global_position
 			var gap := fposmod(system.track_offset(tp) - off, system.race.track.length())
 			var d := ItemSystem._flat_dist(tp, global_position)
-			if d < DIRECT_AT or (gap > system.race.track.length() * 0.5 and d < 20.0):
+			var level := absf(tp.y - global_position.y) < 8.0   # (not a floor above or below)
+			if level and (d < DIRECT_AT or (gap > system.race.track.length() * 0.5 and d < 20.0)):
 				direct = true
 		if direct and target:
 			var aim := target.global_position + Vector3.UP * minf(height, 0.7)
@@ -1126,7 +1209,7 @@ class Sprout extends Homer:
 				_fall()
 			return
 		if chase(delta):
-			if system.strike(target):
+			if system.strike(target, owner_kart):
 				_cling = 0.0
 				target.slow_time = maxf(target.slow_time, SPROUT_CLING)
 				target.slow_mult = SPROUT_SLOW

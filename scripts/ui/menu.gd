@@ -11,7 +11,7 @@ extends Node3D
 ## in their kart, doing their idle animations (victory pose once picked), with their
 ## name and stats. Enter picks, Esc goes back, Q / Y changes difficulty.
 ##
-## Command-line options (after --): --screen=mode|select  --mode=<id> (highlight that mode)  --pick=<id> (start on
+## Command-line options (after --): --screen=mode|track|select  --cup=<id> (track screen: that cup's tracks)  --mode=<id> (highlight that mode)  --pick=<id> (start on
 ## that character)  --confirm (pick straight away, for testing).
 
 const COLS := 4
@@ -34,7 +34,7 @@ const MODES := [
 	{"id": "vs", "name": "VS Race", "blurb": "One race against eleven rivals, items and all.", "clip": "vs_race", "ready": true},
 	{"id": "time_trial", "name": "Time Trial", "blurb": "Just you and the clock. Beat your best time.", "clip": "time_trial", "ready": true},
 	{"id": "online", "name": "Online", "blurb": "Race your friends over Steam.", "clip": "vs_race", "ready": true},
-	{"id": "battle", "name": "Battle", "blurb": "Kart combat in the arena.", "clip": "", "ready": false},
+	{"id": "battle", "name": "Battle", "blurb": "Kart combat in the arena.", "clip": "battle", "ready": true},
 	{"id": "settings", "name": "Settings", "blurb": "Music, sound and voice volume; fullscreen.", "clip": "", "ready": true},
 ]
 
@@ -70,10 +70,24 @@ var _mode_extra: Label
 var _tracks: Control
 var _track_head: Label
 var _track_cards: Array[PanelContainer] = []
+## The track cards scroll inside this (VS Race and Time Trial list every
+## track, under its cup's heading); and each card's top in it.
+var _track_scroll: Control
+var _track_list: Control
+var _track_card_y: Array[float] = []
+var _track_heads: Array[Control] = []
+## VS Race and Time Trial: pick a cup first, then one of its tracks.
+var _race_step := "cup"
+var _race_cup := ""
+const TRACK_LIST_TOP := 112.0
+const TRACK_LIST_H := 860.0
 var _track_sel := 0
 var _track_preview: VideoStreamPlayer
 var _track_desc: Label
 var _track_extra: Label
+var _track_hint: Label
+## Battle: picking the "game" first, then the "arena".
+var _battle_step := "game"
 
 var _select: Control
 var _select_head: Label
@@ -115,6 +129,8 @@ func _ready() -> void:
 	for d in _roster:
 		_art_order.append(d.id)
 	_art_order.shuffle()
+	if args.has("mode"):   # (debug: open on that mode's screens)
+		GameSettings.mode = str(args.mode)
 	for i in MODES.size():
 		if MODES[i].id == str(args.get("mode", GameSettings.mode)):
 			_mode_sel = i
@@ -122,6 +138,7 @@ func _ready() -> void:
 	for i in TrackList.TRACKS.size():
 		if TrackList.TRACKS[i].id == want_track:
 			_track_sel = i
+			GameSettings.track = want_track
 	if args.has("attract"):   # debug: start the attract reel straight away
 		_title_idle = ATTRACT_AFTER
 	_make_world()
@@ -135,6 +152,9 @@ func _ready() -> void:
 	elif str(args.get("screen", "")) == "mode":
 		_show_mode(true)
 	elif str(args.get("screen", "")) == "track":
+		if args.has("cup"):   # (--cup=<id>: VS / Time Trial straight to that cup's tracks)
+			_race_cup = str(args.cup)
+			_race_step = "track"
 		_show_track(true)
 	else:
 		_show_title()
@@ -811,6 +831,9 @@ func _choose_mode() -> void:
 	if m.id == "online":
 		get_tree().change_scene_to_file("res://scenes/lobby.tscn")   # (host or join there; drivers are picked from the lobby)
 		return
+	_battle_step = "game"
+	_race_step = "cup"
+	_race_cup = ""
 	_show_track(false)
 
 
@@ -841,6 +864,8 @@ func _refresh_mode() -> void:
 			_mode_extra.text = "%d laps  -  a record for every track" % TrackList.laps(GameSettings.track)
 		"settings":
 			_mode_extra.text = "Saved for next time, too"
+		"battle":
+			_mode_extra.text = "Teams or free-for-all  -  %d minutes  -  most points wins" % roundi(BattleRules.MATCH_TIME / 60.0)
 		"online":
 			_mode_extra.text = "Up to 8 players, CPUs fill the grid  -  host a lobby, then invite friends"
 		_:
@@ -862,8 +887,11 @@ func _refresh_mode() -> void:
 ## What the track screen lists: the tracks, or in Grand Prix the cups (each
 ## shown with its first track's video). [{id, name, desc, clip}]
 func _track_items() -> Array:
-	if GameSettings.mode != "grand_prix":
-		return TrackList.TRACKS
+	if GameSettings.mode == "battle":
+		return TrackList.GAMES if _battle_step == "game" else TrackList.ARENAS
+	if GameSettings.mode != "grand_prix" and _race_step == "track":
+		var cup := GrandPrix.cup_info(_race_cup)
+		return (cup.tracks as Array).map(func(t: String) -> Dictionary: return TrackList.info(t))
 	var out: Array = []
 	for c: Dictionary in GrandPrix.CUPS:
 		var names: Array = (c.tracks as Array).map(func(t: String) -> String: return str(TrackList.info(t).name))
@@ -881,6 +909,15 @@ func _make_tracks() -> void:
 	_track_head = UIStyle.small_label("Choose a track", 44, Color.WHITE)
 	_track_head.position = Vector2(48, 30)
 	_tracks.add_child(_track_head)
+	_track_scroll = Control.new()
+	_track_scroll.position = Vector2(30, TRACK_LIST_TOP)
+	_track_scroll.size = Vector2(590, TRACK_LIST_H)
+	_track_scroll.clip_contents = true
+	_track_scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tracks.add_child(_track_scroll)
+	_track_list = Control.new()
+	_track_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_track_scroll.add_child(_track_list)
 	_build_track_cards()
 	_make_track_preview()
 
@@ -890,15 +927,33 @@ func _build_track_cards() -> void:
 	for c in _track_cards:
 		c.queue_free()
 	_track_cards.clear()
+	for h in _track_heads:
+		h.queue_free()
+	_track_heads.clear()
+	_track_card_y.clear()
+	_track_list.position.y = 0.0
 	var items := _track_items()
-	_track_head.text = "Choose a cup" if GameSettings.mode == "grand_prix" else "Choose a track"
+	var y := 0.0
+	var last_cup := ""
+	_track_head.text = "Choose a cup" if GameSettings.mode == "grand_prix" or (_racing_mode() and _race_step == "cup") else ((("Choose a game" if _battle_step == "game" else "Choose an arena") if GameSettings.mode == "battle" else "Choose a track"))
 	for i in items.size():
 		var tr: Dictionary = items[i]
+		var cup := str(tr.get("cup", ""))
+		if cup != "" and cup != last_cup:
+			# The cup's heading over its tracks.
+			last_cup = cup
+			var head := UIStyle.small_label(cup, 30, UIStyle.GOLD)
+			head.position = Vector2(26, y + (0.0 if y == 0.0 else 14.0))
+			_track_list.add_child(head)
+			_track_heads.append(head)
+			y += 56.0 if y == 0.0 else 70.0
 		var card := PanelContainer.new()
-		card.position = Vector2(48, 112 + i * 128)
+		card.position = Vector2(18, y + 8.0)
 		card.custom_minimum_size = Vector2(540, 112)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
-		_tracks.add_child(card)
+		_track_list.add_child(card)
+		_track_card_y.append(y + 8.0)
+		y += 128.0
 		var mc := MarginContainer.new()
 		mc.add_theme_constant_override("margin_left", 26)
 		mc.add_theme_constant_override("margin_right", 20)
@@ -957,6 +1012,7 @@ func _make_track_preview() -> void:
 	hint.size = Vector2(1000, 36)
 	hint.position = Vector2(-500, -56)
 	_tracks.add_child(hint)
+	_track_hint = hint
 
 
 func _show_track(instant: bool) -> void:
@@ -972,6 +1028,10 @@ func _show_track(instant: bool) -> void:
 	_build_track_cards()
 	var items := _track_items()
 	var want := GrandPrix.cup if GameSettings.mode == "grand_prix" else GameSettings.track
+	if _racing_mode() and _race_step == "cup":
+		want = _race_cup if _race_cup != "" else _cup_of(GameSettings.track)
+	if GameSettings.mode == "battle" and _battle_step == "game":
+		want = GameSettings.battle_game
 	_track_sel = 0
 	for i in items.size():
 		if str(items[i].id) == want:
@@ -988,11 +1048,27 @@ func _handle_track_input() -> void:
 		_track_to(posmod(_track_sel + 1, n))
 	elif Input.is_action_just_pressed("ui_up"):
 		_track_to(posmod(_track_sel - 1, n))
+	if GameSettings.mode == "battle" and _battle_step == "arena" and (Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right")):
+		# Battle: Left / Right picks the teams.
+		var opts := BattleRules.team_options(_arena_rules())
+		var i := opts.find(BattleRules.fix_teams(_arena_rules(), GameSettings.battle_teams))
+		GameSettings.battle_teams = opts[posmod(i + (1 if Input.is_action_just_pressed("ui_right") else -1), opts.size())]
+		Sfx.ui("ui_move")
+		_refresh_track()
+		UIStyle.pop(_track_extra, 1.08)
 	if Input.is_action_just_pressed("ui_accept"):
 		_choose_track()
 	elif Input.is_action_just_pressed("ui_cancel"):
 		Sfx.ui("ui_back")
 		_track_preview.stop()
+		if GameSettings.mode == "battle" and _battle_step == "arena":
+			_battle_step = "game"
+			_show_track(false)
+			return
+		if _racing_mode() and _race_step == "track":
+			_race_step = "cup"
+			_show_track(false)
+			return
 		_show_mode(false)
 
 
@@ -1008,6 +1084,18 @@ func _track_to(i: int) -> void:
 func _choose_track() -> void:
 	Sfx.ui("ui_ok")
 	var id := str(_track_items()[_track_sel].id)
+	if GameSettings.mode == "battle" and _battle_step == "game":
+		GameSettings.battle_game = id   # (then the arena)
+		_battle_step = "arena"
+		_track_preview.stop()
+		_show_track(false)
+		return
+	if _racing_mode() and _race_step == "cup":
+		_race_cup = id   # (then one of its tracks)
+		_race_step = "track"
+		_track_preview.stop()
+		_show_track(false)
+		return
 	if GameSettings.mode == "grand_prix":
 		GrandPrix.cup = id   # (the cup starts when you hit LET'S GO)
 	else:
@@ -1016,23 +1104,70 @@ func _choose_track() -> void:
 	_show_select(false)
 
 
+## VS Race or Time Trial (the modes that pick a cup, then a track)?
+func _racing_mode() -> bool:
+	return GameSettings.mode == "vs" or GameSettings.mode == "time_trial"
+
+
+## The cup a track is in ("handy" if none).
+func _cup_of(track: String) -> String:
+	for c: Dictionary in GrandPrix.CUPS:
+		if track in (c.tracks as Array):
+			return str(c.id)
+	return str(GrandPrix.CUPS[0].id)
+
+
+## Keep the picked card in view: the list slides up
+## or down as you move through it.
+func _scroll_tracks() -> void:
+	if _track_card_y.is_empty():
+		return
+	var content := _track_card_y[-1] + 136.0
+	var top := _track_card_y[_track_sel]
+	var cur := -_track_list.position.y
+	var want := cur
+	if top - 70.0 < cur:
+		want = top - 70.0
+	elif top + 136.0 > cur + TRACK_LIST_H:
+		want = top + 136.0 - TRACK_LIST_H
+	want = clampf(want, 0.0, maxf(content - TRACK_LIST_H, 0.0))
+	if absf(want - cur) > 0.5:
+		create_tween().tween_property(_track_list, "position:y", -want, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _refresh_track() -> void:
 	var tr: Dictionary = _track_items()[_track_sel]
+	if _track_hint:
+		_track_hint.text = "Enter / A: choose      Left / Right: teams      Esc / B: back" if GameSettings.mode == "battle" and _battle_step == "arena" else "Enter / A: choose      Esc / B: back"
 	for i in _track_cards.size():
 		var on := i == _track_sel
 		_track_cards[i].add_theme_stylebox_override("panel", UIStyle.panel_box(UIStyle.GOLD if on else Color(1, 1, 1, 0.55), 22, 7 if on else 4,
 			Color(0.22, 0.24, 0.55, 0.95) if on else UIStyle.PANEL))
 		(_track_cards[i].find_child("Name", true, false) as Label).add_theme_color_override("font_color", UIStyle.GOLD if on else Color.WHITE)
 		_track_cards[i].z_index = 1 if on else 0
+	_scroll_tracks()
 	_track_desc.text = tr.desc
-	if GameSettings.mode == "time_trial":
+	if _racing_mode() and _race_step == "cup":
+		var ids: Array = GrandPrix.cup_info(str(tr.id)).tracks
+		var names: PackedStringArray = []
+		for t: String in ids:
+			names.append(str(TrackList.info(t).name))
+		_track_desc.text = ", ".join(names) + "."
+		_track_extra.text = "%d %s  -  pick one next" % [ids.size(), "track" if ids.size() == 1 else "tracks"]
+	elif GameSettings.mode == "time_trial":
 		var rec := Records.best(str(tr.id), TrackList.laps(str(tr.id)))
 		if float(rec.total) > 0.0:
 			_track_extra.text = "Record: %s  by %s" % [UIStyle.time_text(rec.total), Roster.find(str(rec.total_by)).display_name]
 		else:
 			_track_extra.text = "No record yet - set the first one!"
+	elif GameSettings.mode == "battle":
+		GameSettings.battle_teams = BattleRules.fix_teams(_arena_rules(), GameSettings.battle_teams)
+		if _battle_step == "game":
+			_track_extra.text = "%d minutes  -  %s" % [roundi(BattleRules.MATCH_TIME / 60.0), "2 or 4 teams" if str(tr.id) == "hockey" else "2 or 4 teams, or free-for-all"]
+		else:
+			_track_extra.text = "%s  -  <  %s  >  -  %d minutes" % [str(TrackList.game_info(GameSettings.battle_game).name), BattleRules.teams_text(GameSettings.battle_teams), roundi(BattleRules.MATCH_TIME / 60.0)]
 	else:
-		_track_extra.text = "12 racers  -  %d laps a race  -  points every race" % TrackList.laps(str(GrandPrix.cup_info(str(tr.id)).tracks[0])) if GameSettings.mode == "grand_prix" else "%d laps" % TrackList.laps(str(tr.id))
+		_track_extra.text = "12 racers  -  %d laps a race  -  points every race" % TrackList.laps(str(GrandPrix.cup_info(str(tr.id)).tracks[0])) if GameSettings.mode == "grand_prix" else ("1 lap" if TrackList.laps(str(tr.id)) == 1 else "%d laps" % TrackList.laps(str(tr.id)))
 	var path: String = tr.clip
 	if ResourceLoader.exists(path):
 		_track_preview.stream = load(path)
@@ -1307,3 +1442,8 @@ func _go() -> void:
 	_callout.visible = true
 	UIStyle.pop(_callout, 1.8)
 	_stage_karts[_sel].voice.say("win")
+
+
+## Battle: the game picked ("hockey", "loot", "knockout").
+func _arena_rules() -> String:
+	return GameSettings.battle_game
