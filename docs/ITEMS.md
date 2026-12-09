@@ -20,7 +20,7 @@ Spill, Temporary Wall, Puck Magnet). Pocket Sand and Genie's Wish were cut.
 | Share Simulator | Bag of Chips | A trail of chips behind you that makes karts skid and wobble. |
 | Share Simulator | Emergency Beverage | A drink: a big, long speed boost. |
 | Tingot Clicker | Double or Nothing | A coin flip: a huge boost, or a spin-out. |
-| Tingot Clicker | Slow-Mo Replay | Everyone but you runs in slow motion for a few seconds. |
+| Tingot Clicker | Slow-Mo Replay | Everyone but you runs in slow motion for a few seconds. Back of the pack only (the last third or so), and never again within 20 s of the last one. |
 
 Plant Bait stands in for an earlier Seed Bomb idea, because it is one of
 Seedling's real tools; it is the easiest one to drop if Seedling should have

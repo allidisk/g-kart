@@ -83,6 +83,9 @@ var race: Race
 var boxes: Array[ItemBox] = []
 
 var _rng := RandomNumberGenerator.new()
+## When the last Slow-Mo went off (race time); none from a box for SLOWMO_GAP s after.
+var _slowmo_at := -999.0
+const SLOWMO_GAP := 20.0
 var _was_pressed := {}
 var _bubbles := {}      # Kart -> AeroBubble
 var _chip_trails := {}  # Kart -> [chips left, time to next]
@@ -151,7 +154,7 @@ func _physics_process(delta: float) -> void:
 					b.take()
 					Online.send(0, &"box", boxes.find(b))
 					Sfx.at(b, "item_box", 3.0 if k == race.player else 0.0)
-					k.item = ItemInfo.roll(order.find(k), order.size(), _rng)
+					k.item = ItemInfo.roll(order.find(k), order.size(), _rng, _no_slowmo())
 					k.item_roll = ROULETTE
 					break
 		# Use it (on the press, once the roulette has stopped).
@@ -274,6 +277,7 @@ func _use(k: Kart, id: String, extra := {}) -> void:
 			w.kart = k
 			add_child(w)
 		"slow_mo":
+			_slowmo_at = race.race_time
 			for o in race.karts:
 				if o != k and not o.finished and strike(o, k, false):
 					o.slowmo_time = SLOWMO_TIME
@@ -420,6 +424,16 @@ func kart_ahead(k: Kart) -> Kart:
 
 
 ## The leading kart still racing; if that's `k`, the one behind it.
+## Slow-Mo isn't handed out while someone's holding one or just after one.
+func _no_slowmo() -> Array:
+	if race.race_time - _slowmo_at < SLOWMO_GAP:
+		return ["slow_mo"]
+	for k in race.karts:
+		if k.item == "slow_mo":
+			return ["slow_mo"]
+	return []
+
+
 func leader(k: Kart) -> Kart:
 	if race.battle:
 		# The nearest kart of the best team that isn't yours.
@@ -1145,15 +1159,25 @@ class HomingBomb extends Homer:
 				var aim := target.global_position + Vector3.UP * 0.5
 				global_position = _drop_from.lerp(aim, ease(minf(_dive, 1.0), 2.0))
 			if _dive >= 1.0:
+				if system._log:
+					print("BOMBDIVE %6.2f on %s, %.1f m off" % [system.race.race_time, target.name if target and is_instance_valid(target) else "?", target.global_position.distance_to(global_position) if target and is_instance_valid(target) else -1.0])
 				system._explode(self)
 				queue_free()
 			return
 		chase(delta)
-		# Over the target: drop on it.
-		if target and ItemSystem._flat_dist(target.global_position, global_position) < 9.0:
-			_dive = 0.0
-			_drop_from = global_position
+		# Over the target: drop on it. (Judged from the road under the bomb, not
+		# its cruising height: _flat_dist ignores anything over LEVEL_GAP up,
+		# which left it never diving at all. Just past the target counts too.)
+		if target:
+			var road := global_position - Vector3.UP * height
+			var passed := not _free and fposmod(system.track_offset(target.global_position) - off, system.race.track.length()) > system.race.track.length() * 0.5
+			var flat := ItemSystem._flat_dist(target.global_position, road)
+			if flat < 9.0 or (passed and flat < 40.0):
+				_dive = 0.0
+				_drop_from = global_position
 		if life <= 0.0 or target == null:
+			if system._log:
+				print("BOMBMISS %6.2f life %.1f target %s" % [system.race.race_time, life, "gone" if target == null else "%s %.0f m away" % [target.name, target.global_position.distance_to(global_position)]])
 			system._explode(self)
 			queue_free()
 			return

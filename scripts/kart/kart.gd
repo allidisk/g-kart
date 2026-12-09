@@ -15,6 +15,25 @@ signal sound_event(name: String)
 
 const GRAVITY := 34.0
 const HOP_SPEED := 4.6
+## Air drafting (slipstream): tucked in behind another kart - DRAFT_MIN..DRAFT_MAX m
+## back, within DRAFT_WIDTH m of its line (a little wider further back),
+## both going the same way at racing speed - its wake pulls you along (top
+## speed up to DRAFT_PULL more) and, after DRAFT_TIME s in it, slings you out
+## with a DRAFT_BOOST s boost. Out of the wake, the charge drains (twice as fast).
+const DRAFT_MIN := 4.0
+const DRAFT_MAX := 18.0
+const DRAFT_WIDTH := 1.6
+const DRAFT_TIME := 1.8
+const DRAFT_BOOST := 0.9
+const DRAFT_PULL := 0.05
+## Bumps (walls, other karts): share of speed lost, from a graze (25% into it)
+## to head-on; kart into kart costs KART_BUMP_SHARE of that. After a bump,
+## BUMP_COOLDOWN s of scraping only drags (SCRAPE_DRAG per second, head-on).
+const BUMP_LOSS_GRAZE := 0.1
+const BUMP_LOSS_HEAD_ON := 0.4
+const KART_BUMP_SHARE := 0.55
+const BUMP_COOLDOWN := 0.35
+const SCRAPE_DRAG := 1.2
 const DRIFT_MIN_SPEED := 8.0
 ## Just into a drift, flicking the stick the other way still turns it round
 ## (chaining a drift into one the other way).
@@ -91,6 +110,8 @@ var drift_dir := 0
 var drift_charge := 0.0
 var drift_tier := 0
 var boost_time := 0.0
+## Air drafting: how long you've been in someone's wake (0..DRAFT_TIME).
+var draft := 0.0
 var spin_time := 0.0
 ## Held in place (e.g. chomped by Plant Bait): no steering, no throttle.
 var hold_time := 0.0
@@ -147,6 +168,8 @@ var _events: Array[String] = []
 var _squash := 0.0
 var _squash_v := 0.0
 var _bump := 0.0
+## Seconds left in which another bump costs no more speed (see _hit_walls).
+var _bump_cool := 0.0
 ## Bump counts (for tuning logs).
 ## Items: what this kart holds ("" = nothing), seconds of roulette left
 ## before it can be used, and the use button (set by the player's input or
@@ -164,9 +187,14 @@ var bumps_wall := 0
 static var kill_y := -30.0
 var bumps_kart := 0
 var wall_frames := 0
-var _visual_up := Vector3.UP
+var _visual_up := Vector3.UP   # (world space: see _update_visual)
+var _visual_rest := Quaternion.IDENTITY
 var _sparks: Array[CPUParticles3D] = []
 var _flames: Array[CPUParticles3D] = []
+## Air drafting's wind streaks (shown once the charge passes DRAFT_SHOW s).
+var _wind: CPUParticles3D
+var _wind_mat: StandardMaterial3D
+const DRAFT_SHOW := 0.15
 ## Revving on the spot (0..1): holding the throttle while frozen on the grid,
 ## or held in place (a stalled start). Spins the rear wheels, smokes the tyres,
 ## shakes and squats the kart.
@@ -258,6 +286,9 @@ func _install_body(paint: Color, trim: Color) -> void:
 	_sparks.clear()
 	_flames.clear()
 	_smoke.clear()
+	if _wind:
+		_wind.queue_free()
+		_wind = null
 	_make_particles()
 
 
@@ -291,7 +322,7 @@ var _net_fresh := false
 ## What a remote copy of this kart needs (see Race: sent ~30 times a second).
 func net_snapshot() -> Array:
 	var flags := (1 if drifting else 0) | (2 if boost_time > 0.0 else 0) | (4 if airborne else 0) \
-		| (8 if tricked else 0) | (16 if use_item else 0) | (32 if offroad else 0) | (64 if rescue_time > 0.0 else 0)
+		| (8 if tricked else 0) | (16 if use_item else 0) | (32 if offroad else 0) | (64 if rescue_time > 0.0 else 0) | (128 if draft > DRAFT_SHOW else 0)
 	var out := [global_position, heading, velocity, speed, _steer_smooth, throttle, flags,
 		drift_dir, drift_tier, spin_time, _net_events.duplicate(), item_active]
 	_net_events.clear()
@@ -312,6 +343,7 @@ func net_apply(s: Array) -> void:
 	tricked = flags & 8 != 0
 	use_item = flags & 16 != 0
 	offroad = flags & 32 != 0
+	draft = DRAFT_TIME * 0.6 if flags & 128 != 0 else 0.0   # (just for the wind streaks)
 	# Gone (fell off, knocked out): hidden here too until it's back.
 	var gone := flags & 64 != 0
 	if gone != (rescue_time > 0.0):
@@ -394,6 +426,43 @@ func skid(seconds: float) -> void:
 	drifting = false
 	drift_tier = 0
 	_event("bump")
+
+
+## Air drafting: in another kart's wake? Charge up, then the slingshot.
+func _update_draft(delta: float, on_floor: bool) -> void:
+	var can := on_floor and not frozen and spin_time <= 0.0 and boost_time <= 0.0 		and hold_time <= 0.0 and speed > max_speed * 0.6
+	if can and _in_wake():
+		draft += delta
+		if draft >= DRAFT_TIME:
+			draft = 0.0
+			give_boost(DRAFT_BOOST)
+			_event("slingshot")
+			if _racelog:
+				print("SLINGSHOT %s" % name)
+	else:
+		draft = maxf(draft - 2.0 * delta, 0.0)
+
+
+## Is there a kart just ahead whose wake we're in?
+func _in_wake() -> bool:
+	var fwd := Vector3(-global_basis.z.x, 0.0, -global_basis.z.z).normalized()
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	for n in get_tree().get_nodes_in_group("karts"):
+		var o := n as Kart
+		if o == null or o == self or o.rescue_time > 0.0 or o.speed < 8.0:
+			continue
+		var rel := o.global_position - global_position
+		if absf(rel.y) > 3.0:
+			continue   # (another level)
+		var along := rel.dot(fwd)
+		if along < DRAFT_MIN or along > DRAFT_MAX:
+			continue
+		if absf(rel.dot(right)) > DRAFT_WIDTH + along * 0.04:
+			continue
+		var ofwd := Vector3(-o.global_basis.z.x, 0.0, -o.global_basis.z.z).normalized()
+		if ofwd.dot(fwd) > 0.8:
+			return true
+	return false
 
 
 func give_boost(seconds: float) -> void:
@@ -498,6 +567,12 @@ func _physics_process(delta: float) -> void:
 	if float_time > 0.0:
 		float_time = 0.0 if on_floor and _vertical <= 0.0 else float_time - delta
 	if on_floor and not _was_on_floor:
+		# Landed while still going up (a hop up a hill: the slope rises to meet
+		# the kart first): that lift is spent. Kept, it threw the kart straight
+		# back off the slope, again and again, so drifts uphill were mostly in
+		# the air and barely charged. (A launch pad's float keeps its lift.)
+		if float_time <= 0.0:
+			_vertical = minf(_vertical, 0.0)
 		_event("land")
 		trick_window = 0.0
 		if tricked:
@@ -610,8 +685,12 @@ func _physics_process(delta: float) -> void:
 	rotation = Vector3(0.0, heading, 0.0)
 	_steer_smooth = move_toward(_steer_smooth, turn_input if spin_time <= 0.0 else 0.0, delta * 6.0)
 
+	_update_draft(delta, on_floor)
+
 	# Speed.
 	var top := max_speed
+	if draft > 0.0:
+		top *= 1.0 + DRAFT_PULL * draft / DRAFT_TIME   # (the wake pulls you along)
 	if offroad and boost_time <= 0.0:
 		top *= offroad_mult
 	if boost_time > 0.0:
@@ -663,6 +742,7 @@ func _physics_process(delta: float) -> void:
 	velocity *= time_scale
 	move_and_slide()
 	velocity /= time_scale
+	_bump_cool = maxf(_bump_cool - delta, 0.0)
 	_hit_walls(fwd, before)
 
 	if global_position.y < kill_y:
@@ -701,12 +781,21 @@ func _hit_walls(fwd: Vector3, before: float) -> void:
 		if absf(n.y) > 0.6:
 			continue
 		var into := -fwd.dot(n)
+		# Still against it just after a bump (scraping along): a gentle drag,
+		# not another bump every frame (that used to stack up and all but stop you).
+		if _bump_cool > 0.0:
+			if into > 0.25:
+				speed = before * (1.0 - SCRAPE_DRAG * into * get_physics_process_delta_time())
+				_bump_cool = BUMP_COOLDOWN   # (one long scrape is one bump)
+			break
 		if into > 0.25 and absf(before) > 4.0:
-			var loss := into * 0.65
+			# Square on costs the most; a graze only a little.
+			var loss := lerpf(BUMP_LOSS_GRAZE, BUMP_LOSS_HEAD_ON, clampf((into - 0.25) / 0.75, 0.0, 1.0))
 			if c.get_collider() is Kart:
-				# Kart into kart: the lighter one comes off worse.
-				loss *= clampf(1.0 + ((c.get_collider() as Kart).weight - weight) * 0.12, 0.4, 1.6)
+				# Kart into kart: softer, and the lighter one comes off worse.
+				loss *= KART_BUMP_SHARE * clampf(1.0 + ((c.get_collider() as Kart).weight - weight) * 0.12, 0.4, 1.6)
 			speed = before * (1.0 - loss)
+			_bump_cool = BUMP_COOLDOWN
 			_bump = clampf(into, 0.3, 1.0)
 			_event("bump")
 			if c.get_collider() is Kart:
@@ -725,12 +814,17 @@ func _hit_walls(fwd: Vector3, before: float) -> void:
 
 func _update_visual(delta: float) -> void:
 	# Tilt to the ground, yaw into drifts, lean into turns, squash on landing.
-	var up_target := global_basis.inverse() * (ground_normal if not airborne else Vector3.UP)
-	_visual_up = _visual_up.lerp(up_target.normalized(), minf(delta * 10.0, 1.0)).normalized()
+	# The slope tilt is smoothed in the world (which way is "up" here), then
+	# turned into the kart's frame fresh each frame. Smoothed in the kart's own
+	# frame, a quick turn on a hill carried the old nose-up tilt round with it:
+	# facing across or down the slope, the kart reared up in a wheelie.
+	var up_world := ground_normal if not airborne else Vector3.UP
+	_visual_up = _visual_up.lerp(up_world.normalized(), minf(delta * 10.0, 1.0)).normalized()
+	var local_up := (global_basis.inverse() * _visual_up).normalized()
 	var tilt := Quaternion.IDENTITY
-	var axis := Vector3.UP.cross(_visual_up)
+	var axis := Vector3.UP.cross(local_up)
 	if axis.length() > 0.0001:
-		tilt = Quaternion(axis.normalized(), Vector3.UP.angle_to(_visual_up))
+		tilt = Quaternion(axis.normalized(), Vector3.UP.angle_to(local_up))
 	var yaw := 0.0
 	if drifting:
 		yaw = -drift_dir * DRIFT_ANGLE
@@ -742,9 +836,11 @@ func _update_visual(delta: float) -> void:
 	var roll := _steer_smooth * clampf(speed / max_speed, 0.0, 1.0) * 0.07 + (drift_dir * 0.06 if drifting else 0.0)
 	_squash_v += (-260.0 * _squash - 14.0 * _squash_v) * delta
 	_squash = clampf(_squash + _squash_v * delta, -0.25, 0.25)
-	var target := Basis(tilt) * Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -roll) * Basis(Vector3.RIGHT, 0.05 * _rev)   # (revving: squats, nose up)
-	var cur := visual.basis.orthonormalized().get_rotation_quaternion()
-	var q := cur.slerp(target.get_rotation_quaternion(), minf(delta * (30.0 if spin_time > 0.0 else 9.0), 1.0))
+	# Drift angle, lean, spin and revving ease in on their own; the tilt
+	# (already smoothed above) goes on top as it is.
+	var rest := (Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -roll) * Basis(Vector3.RIGHT, 0.05 * _rev)).get_rotation_quaternion()   # (revving: squats, nose up)
+	_visual_rest = _visual_rest.slerp(rest, minf(delta * (30.0 if spin_time > 0.0 else 9.0), 1.0))
+	var q := tilt * _visual_rest
 	var sy := 1.0 + _squash
 	visual.basis = Basis(q).scaled(Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy)))
 	var ms := Time.get_ticks_msec()
@@ -760,6 +856,10 @@ func _update_visual(delta: float) -> void:
 		s.color = tier_col
 	for f in _flames:
 		f.emitting = boost_time > 0.0
+	# Air drafting: wind streaks round the kart, thicker as the charge builds.
+	if _wind:
+		_wind.emitting = draft > DRAFT_SHOW
+		_wind_mat.albedo_color.a = lerpf(0.25, 0.8, clampf(draft / DRAFT_TIME, 0.0, 1.0))
 
 	if driver:
 		driver.drive({
@@ -781,6 +881,40 @@ func _update_visual(delta: float) -> void:
 
 func on_ground() -> bool:
 	return not airborne
+
+
+## Air drafting's wind: thin white streaks rushing back past the kart.
+func _make_wind() -> void:
+	_wind = CPUParticles3D.new()
+	_wind.name = "DraftWind"
+	_wind.emitting = false
+	_wind.amount = 18
+	_wind.lifetime = 0.28
+	_wind.local_coords = true
+	# In a ring round the kart (around it, not through the driver).
+	_wind.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	_wind.emission_ring_axis = Vector3(0, 0, 1)
+	_wind.emission_ring_radius = 1.45
+	_wind.emission_ring_inner_radius = 1.05
+	_wind.emission_ring_height = 1.2
+	_wind.direction = Vector3(0, 0, 1)   # (backward: the kart faces -z)
+	_wind.spread = 2.0
+	_wind.gravity = Vector3.ZERO
+	_wind.initial_velocity_min = 16.0
+	_wind.initial_velocity_max = 24.0
+	_wind.scale_amount_min = 0.6
+	_wind.scale_amount_max = 1.0
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.022, 0.022, 0.95)
+	_wind_mat = StandardMaterial3D.new()
+	_wind_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_wind_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_wind_mat.albedo_color = Color(1, 1, 1, 0.5)
+	streak.material = _wind_mat
+	_wind.mesh = streak
+	_wind.position = Vector3(0, 0.8, -0.6)
+	_wind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual.add_child(_wind)
 
 
 func _make_particles() -> void:
@@ -867,6 +1001,7 @@ func _make_particles() -> void:
 		f.mesh = mesh
 		m.add_child(f)
 		_flames.append(f)
+	_make_wind()
 
 
 ## Off the track for good (fell off, or strayed far): vanish in a puff,
