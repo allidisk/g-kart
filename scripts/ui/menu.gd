@@ -204,6 +204,9 @@ func _process(delta: float) -> void:
 			if _art_t >= ART_HOLD:
 				_art_t = 0.0
 				_next_art_pair()
+			if Updater.state == "available" and not Updater.asked:
+				_open_update()
+				return
 			if Input.is_action_just_pressed("ui_accept") and not _swallow_accept:
 				Sfx.ui("ui_ok")
 				_show_mode(false)
@@ -331,6 +334,12 @@ func _make_title() -> void:
 	_press.size = Vector2(800, 60)
 	_press.position = Vector2(-400, -110)
 	_title.add_child(_press)
+	var ver := UIStyle.num_label("v" + Updater.current.trim_prefix("v"), 22, Color(1, 1, 1, 0.55))
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ver.size = Vector2(400, 34)
+	ver.position = Vector2(-424, -46)
+	_title.add_child(ver)
 
 
 func _art_card() -> TextureRect:
@@ -1241,6 +1250,18 @@ func _input(event: InputEvent) -> void:
 
 
 # --- Screens -----------------------------------------------------------------------
+
+## The Updater found a newer release: ask once, over the title screen.
+func _open_update() -> void:
+	Updater.asked = true
+	_screen = "update"
+	var panel := UpdatePanel.new()
+	panel.closed.connect(func() -> void:
+		_screen = "title"
+		_title_idle = 0.0
+		_swallow_accept = true)
+	_ui.add_child(panel)
+
 
 func _show_title() -> void:
 	_screen = "title"
