@@ -22,6 +22,7 @@ const KEYS := {
 	"drift": [KEY_SPACE, KEY_SHIFT],
 	"use_item": [KEY_E, KEY_CTRL],
 	"look_back": [KEY_Q],
+	"aim_back": [],   # (the stick pulled down: see AXES)
 	"swap_driver": [KEY_F1],
 	"reset_kart": [KEY_R],
 	"pause": [KEY_ESCAPE, KEY_P],
@@ -51,6 +52,7 @@ const AXES := {
 	"steer_right": [JOY_AXIS_LEFT_X, 1.0],
 	"accelerate": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 	"brake": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+	"aim_back": [JOY_AXIS_LEFT_Y, 1.0],
 }
 
 

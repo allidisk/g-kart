@@ -41,6 +41,20 @@ var _results_count := -1
 var _item_box: Control
 var _item_icon: TextureRect
 var _item_name: Label
+## Incoming-item warning: under the item slot, red-rimmed, with the icon of
+## what's coming; it pulses and beeps faster as it closes in.
+var _warn: Control
+var _warn_icon: TextureRect
+var _warn_t := 0.0
+var _warn_beep := 0.0
+var _items_sys: ItemSystem
+## The second (reserve) item: a smaller slot tucked under the main one's left corner.
+var _item2_box: Control
+var _item2_icon: TextureRect
+var _item2_cycle_t := 0.0
+var _item2_cycle_i := 0
+var _last_item2 := ""
+var _last_roll2 := false
 var _item_cycle_t := 0.0
 var _item_cycle_i := 0
 var _last_item := ""
@@ -71,6 +85,7 @@ func _ready() -> void:
 	_build_map()
 	_build_drift()
 	_build_item_slot()
+	_build_warning()
 	_build_callouts()
 	_build_results()
 	if race.time_trial:
@@ -130,6 +145,24 @@ func _build_item_slot() -> void:
 	_item_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_item_icon.custom_minimum_size = Vector2(96, 96)
 	p.add_child(_item_icon)
+	# The reserve slot (hidden while empty). Inside the main slot, so it
+	# fades and hides along with it.
+	var p2 := UIStyle.panel(Color(1, 1, 1, 0.9), 18)
+	p2.custom_minimum_size = Vector2(76, 76)
+	p2.size = Vector2(76, 76)
+	p2.position = Vector2(-88, 50)   # (just off the main slot's lower-left)
+	p2.pivot_offset = Vector2(38, 38)
+	p2.visible = false
+	var holder := Control.new()   # (the main slot lays out its children; this one doesn't)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(holder)
+	holder.add_child(p2)
+	_item2_box = p2
+	_item2_icon = TextureRect.new()
+	_item2_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_item2_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_item2_icon.custom_minimum_size = Vector2(56, 56)
+	p2.add_child(_item2_icon)
 	_item_name = UIStyle.small_label("", 22)
 	_item_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_item_name.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -138,7 +171,59 @@ func _build_item_slot() -> void:
 	_root.add_child(_item_name)
 
 
+func _build_warning() -> void:
+	var p := UIStyle.panel(UIStyle.RED, 20)
+	p.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	p.custom_minimum_size = Vector2(150, 84)
+	p.position = Vector2(-75, 192)
+	p.pivot_offset = Vector2(75, 42)
+	p.visible = false
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(p)
+	_warn = p
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	p.add_child(row)
+	var bang := UIStyle.num_label("!", 56, UIStyle.RED)
+	row.add_child(bang)
+	_warn_icon = TextureRect.new()
+	_warn_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_warn_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_warn_icon.custom_minimum_size = Vector2(64, 64)
+	row.add_child(_warn_icon)
+	var bang2 := UIStyle.num_label("!", 56, UIStyle.RED)
+	row.add_child(bang2)
+
+
+func _update_warning(delta: float) -> void:
+	if _items_sys == null:
+		_items_sys = get_tree().get_first_node_in_group("item_system") as ItemSystem
+	var threat := []
+	if _items_sys and race.state != "finished" and not race.player.finished:
+		threat = _items_sys.incoming(race.player)
+	if threat.is_empty():
+		_warn.visible = false
+		_warn_beep = 0.0
+		return
+	var d: float = threat[1]
+	if not _warn.visible or str(_warn.get_meta("id", "")) != str(threat[0]):
+		_set_icon(_warn_icon, str(threat[0]))
+		_warn.set_meta("id", threat[0])
+		_warn.visible = true
+		UIStyle.pop(_warn, 1.3)
+	# Pulse, and beep faster the closer it gets.
+	var close := clampf(1.0 - d / 60.0, 0.0, 1.0)
+	_warn_t += delta * lerpf(5.0, 16.0, close)
+	_warn.modulate.a = 0.75 + 0.25 * sin(_warn_t)
+	_warn_beep -= delta
+	if _warn_beep <= 0.0:
+		_warn_beep = lerpf(0.5, 0.14, close)
+		Sfx.ui("roulette_done", -6.0, 1.5)
+
+
 func _update_item(delta: float) -> void:
+	_update_warning(delta)
 	var k := race.player
 	var rolling := k.item_roll > 0.0
 	if rolling:
@@ -157,14 +242,34 @@ func _update_item(delta: float) -> void:
 			UIStyle.pop(_item_box, 1.3)
 	_last_item = k.item
 	_last_roll = rolling
+	# The reserve slot.
+	var rolling2 := k.item2_roll > 0.0
+	_item2_box.visible = k.item2 != ""
+	if rolling2:
+		_item2_cycle_t -= delta
+		if _item2_cycle_t <= 0.0:
+			_item2_cycle_t = lerpf(0.18, 0.05, k.item2_roll / ItemSystem.ROULETTE)
+			var ids2 := ItemInfo.ready_ids()
+			_item2_cycle_i = (_item2_cycle_i + 3) % ids2.size()
+			_set_icon(_item2_icon, str(ids2[_item2_cycle_i]))
+	elif k.item2 != _last_item2 or _last_roll2:
+		_set_icon(_item2_icon, k.item2)
+		if k.item2 != "" and _last_roll2:
+			UIStyle.pop(_item2_box, 1.25)
+	_last_item2 = k.item2
+	_last_roll2 = rolling2
 
 
 func _set_item_icon(id: String) -> void:
+	_set_icon(_item_icon, id)
+
+
+func _set_icon(r: TextureRect, id: String) -> void:
 	var tex := ItemInfo.icon(id) if id != "" else null
-	_item_icon.texture = tex
+	r.texture = tex
 	# Pixel-art icons (Bingit, Share Sim, Tingot) stay crisp; drawn ones stay smooth.
 	var pixel := tex != null and tex.get_width() <= 64
-	_item_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixel else CanvasItem.TEXTURE_FILTER_LINEAR
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixel else CanvasItem.TEXTURE_FILTER_LINEAR
 
 
 func _build_place() -> void:

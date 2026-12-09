@@ -35,6 +35,12 @@ CONTROLLER (Xbox layout; PlayStation and Switch pads work the same)
   Kart builder: Y puts back the driver's own kart.
 
 ITEMS THAT USE THE BUTTON DIFFERENTLY
+  Spikeball, Plant Bait . hold the item button to keep it out behind you as
+                          a shield (blocks one hit from behind); let go to
+                          throw / drop it.
+  Throw it backwards .... hold Look Behind (Q / X / Y), the brake, or the
+                          stick pulled down as you use it (Spikeball,
+                          Paper Plane, Sprout Swarm).
   Captain's Whistle ..... hold the item button to grow the ring, let go to pull.
   Beat Boost ............ tap the item button on the beat.
 

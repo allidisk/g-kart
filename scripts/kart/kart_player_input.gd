@@ -24,6 +24,7 @@ func _physics_process(delta: float) -> void:
 		kart.steer_want = 0.0
 		kart.drift_held = false
 		kart.use_item = false
+		kart.aim_back = false
 		return
 	kart.throttle = Input.get_action_strength("accelerate") - Input.get_action_strength("brake")
 	var want := Input.get_axis("steer_left", "steer_right")
@@ -33,6 +34,7 @@ func _physics_process(delta: float) -> void:
 	kart.steer_want = want
 	kart.drift_held = Input.is_action_pressed("drift")
 	kart.use_item = Input.is_action_pressed("use_item")
+	kart.aim_back = Input.is_action_pressed("look_back") or Input.is_action_pressed("brake") 		or Input.get_action_raw_strength("aim_back") > 0.6
 	if Input.is_action_just_pressed("reset_kart"):
 		kart.respawn()
 

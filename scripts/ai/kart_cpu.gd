@@ -142,7 +142,7 @@ func _physics_process(delta: float) -> void:
 	var target := line.point_ahead(_i, look, _bias + _shift, lane, pull)
 	_think_items(delta)
 	# Hands empty? Swing a little toward an item box coming up.
-	if _items and kart.item == "" and kart.item_roll <= 0.0:
+	if _items and kart.has_item_room():
 		var box := _items.box_ahead(kart, 26.0)
 		if box:
 			target = target.lerp(box.global_position, lerpf(0.25, 0.6, _skill))
@@ -277,8 +277,36 @@ func _physics_process(delta: float) -> void:
 
 
 ## Items: use what we're holding when it's worth it, or after a while anyway.
+var _trail_t := 0.0
+
+
+## Let go of the item held out behind? (Sets aim_back for a throw back.)
+func _trail_go() -> bool:
+	var fwd := ItemSystem._flat_forward(kart)
+	for o: Kart in others:
+		if o == kart:
+			continue
+		var to := o.global_position - kart.global_position
+		to.y = 0.0
+		var d := to.length()
+		if d < 0.1:
+			continue
+		match kart.item_trail:
+			"spikeball":
+				if d > 4.0 and d < 32.0 and fwd.angle_to(to / d) < 0.2:
+					return true
+				if d > 3.0 and d < 12.0 and (-fwd).angle_to(to / d) < 0.25 and _aggr > 0.5 and _trail_t > 2.0:
+					kart.aim_back = true
+					return true
+			"plant_bait":
+				if d > 2.5 and d < 14.0 and (-fwd).angle_to(to / d) < 0.5 and _trail_t > 1.0:
+					return true
+	return _trail_t > 25.0
+
+
 func _think_items(delta: float) -> void:
 	kart.use_item = false
+	kart.aim_back = false
 	if _items == null:
 		_items = get_tree().get_first_node_in_group("item_system") as ItemSystem
 		if _items == null:
@@ -305,6 +333,13 @@ func _think_items(delta: float) -> void:
 			kart.use_item = bb.results[n[0]] == 0 and float(n[1]) >= _beat_aim
 		return
 	_beat_idx = -1
+	# Holding one out behind (a guard): keep the button down until there's
+	# someone to throw it at / drop it on.
+	if kart.item_trail != "":
+		_trail_t += delta
+		kart.use_item = not _trail_go()
+		return
+	_trail_t = 0.0
 	if kart.item == "" or kart.item_roll > 0.0:
 		_item_held_t = 0.0
 		_item_think_t = _rng.randf_range(0.4, 1.2) * (1.6 - _skill)
@@ -318,7 +353,9 @@ func _think_items(delta: float) -> void:
 	var go := false
 	match kart.item:
 		"spikeball":
-			# Someone ahead, roughly where we're pointing?
+			# Someone ahead, roughly where we're pointing? Or, failing that,
+			# someone right on our tail: fire it back at them.
+			var back := false
 			for o: Kart in others:
 				if o == kart:
 					continue
@@ -327,6 +364,11 @@ func _think_items(delta: float) -> void:
 				var d := to.length()
 				if d > 4.0 and d < 32.0 and fwd.angle_to(to / d) < 0.2:
 					go = true
+				elif d > 3.0 and d < 18.0 and (-fwd).angle_to(to / d) < 0.25:
+					back = true
+			if not go and back and _item_held_t > lerpf(3.0, 1.0, _aggr):
+				go = true
+				kart.aim_back = true
 			go = go or _item_held_t > 9.0
 		"shockwave":
 			var near := 0
@@ -357,8 +399,12 @@ func _think_items(delta: float) -> void:
 			go = not kart.drifting and absf(line.bend(_i, 0.0, 40.0)) < 0.35 and _item_held_t > lerpf(3.0, 1.0, _aggr)
 			go = go or _item_held_t > 9.0
 		"paper_plane", "sprout_swarm":
-			# Homes on the kart ahead: worth it once there is one.
+			# Homes on the kart ahead: worth it once there is one. In front
+			# with nobody to chase, send it back at whoever's behind.
 			go = _items.kart_ahead(kart) != null and _item_held_t > lerpf(2.5, 0.8, _aggr)
+			if not go and _items.kart_ahead(kart) == null and _items.kart_behind(kart) != null and _item_held_t > lerpf(4.0, 1.5, _aggr):
+				go = true
+				kart.aim_back = true
 			go = go or _item_held_t > 8.0
 		"homing_bomb", "sonar_pulse", "slow_mo":
 			# Only any use when someone's in front.
@@ -375,6 +421,15 @@ func _think_items(delta: float) -> void:
 			go = go or _item_held_t > 8.0
 		_:
 			go = _item_held_t > 3.0
+	# A Spikeball or Plant Bait with nobody to use it on yet: hold it out
+	# behind as a guard (sharper drivers sooner).
+	if not go and kart.item in ItemSystem.TRAILABLE and _item_held_t > lerpf(2.0, 0.5, _skill):
+		go = true
+	# A box just ahead and room for a second item: hang on to this one
+	# through it (unless it's been held a long while).
+	if go and kart.item2 == "" and _item_held_t < 10.0 and _items.box_ahead(kart, 24.0) != null:
+		go = false
+		kart.aim_back = false
 	kart.use_item = go
 
 

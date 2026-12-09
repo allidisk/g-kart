@@ -176,7 +176,22 @@ var _bump_cool := 0.0
 ## the CPU; ItemSystem reads it).
 var item := ""
 var item_roll := 0.0
+## A second item, held in reserve: picked up while you already have one, it
+## moves up once the first is used (its roulette carries on if still going).
+var item2 := ""
+var item2_roll := 0.0
+## An item held out behind the kart (button held): it blocks one hit from
+## behind, and goes off (thrown / dropped) when the button's let go.
+var item_trail := ""
+
+
+## Room for another item from a box? (A second only once the first has landed.)
+func has_item_room() -> bool:
+	return item == "" or (item2 == "" and item_roll <= 0.0)
 var use_item := false
+## Held as the item's used: throw it backwards (Spikeball, Paper Plane,
+## Sprout Swarm). Player: Look Behind, brake, or the stick pulled down.
+var aim_back := false
 ## An item still running after use that wants the button (Captain's Whistle,
 ## Beat Boost): its id while it lasts, "" otherwise.
 var item_active := ""
@@ -324,7 +339,7 @@ func net_snapshot() -> Array:
 	var flags := (1 if drifting else 0) | (2 if boost_time > 0.0 else 0) | (4 if airborne else 0) \
 		| (8 if tricked else 0) | (16 if use_item else 0) | (32 if offroad else 0) | (64 if rescue_time > 0.0 else 0) | (128 if draft > DRAFT_SHOW else 0)
 	var out := [global_position, heading, velocity, speed, _steer_smooth, throttle, flags,
-		drift_dir, drift_tier, spin_time, _net_events.duplicate(), item_active]
+		drift_dir, drift_tier, spin_time, _net_events.duplicate(), item_active, item_trail]
 	_net_events.clear()
 	return out
 
@@ -343,6 +358,8 @@ func net_apply(s: Array) -> void:
 	tricked = flags & 8 != 0
 	use_item = flags & 16 != 0
 	offroad = flags & 32 != 0
+	if s.size() > 12:
+		item_trail = s[12]   # (just for the look: its own machine decides blocks)
 	draft = DRAFT_TIME * 0.6 if flags & 128 != 0 else 0.0   # (just for the wind streaks)
 	# Gone (fell off, knocked out): hidden here too until it's back.
 	var gone := flags & 64 != 0

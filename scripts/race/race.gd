@@ -324,6 +324,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	_watch_hitches()
+	_test_shot()
 	if state != "finished":
 		return
 	if grand_prix:
@@ -762,6 +763,23 @@ func _time(s: float) -> String:
 
 
 # --- Setup -------------------------------------------------------------------------
+
+## Test (--shot=<seconds>:<png>, needs a window): save a picture of the
+## screen at that race time, then quit.
+var _shot_done := false
+func _test_shot() -> void:
+	if _shot_done:
+		return
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			var bits := a.trim_prefix("--shot=").split(":", true, 1)
+			if race_time >= float(bits[0]):
+				_shot_done = true
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png(bits[1])
+				print("SHOT %s" % bits[1])
+				get_tree().quit()
+
 
 ## --hitchlog: print every frame that took over 50 ms (real time), with the
 ## race clock, to find freezes (first-use shader compiles, loads, ...).

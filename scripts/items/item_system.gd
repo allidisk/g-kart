@@ -23,6 +23,16 @@ const LEVEL_GAP := 4.0
 
 ## Spikeball: speed (m/s), wall bounces it lasts, how long a hit spins you.
 const SPIKE_SPEED := 42.0
+## Items that can be thrown backwards (use them while holding back).
+const THROW_BACK := ["spikeball", "paper_plane", "sprout_swarm"]
+## Items you can hold out behind you (keep the button held): each blocks
+## one hit from behind (Spikeball, Paper Plane, Sprouts), then it's gone.
+## Let go to throw / drop it as usual.
+const TRAILABLE := ["spikeball", "plant_bait"]
+## Incoming-item warning: how far out a Spikeball heading your way is shown.
+const WARN_SPIKE := 45.0
+## ... and how far out something homing on you is.
+const WARN_HOMER := 110.0
 const SPIKE_BOUNCES := 3
 const SPIKE_SPIN := 1.5
 ## Shockwave: reach (m), how hard it shoves, how much speed it knocks off.
@@ -90,6 +100,12 @@ var _was_pressed := {}
 var _bubbles := {}      # Kart -> AeroBubble
 var _chip_trails := {}  # Kart -> [chips left, time to next]
 var _log := "--racelog" in OS.get_cmdline_user_args() or "racelog" in OS.get_cmdline_user_args()
+## Test (--throwback): every item that can go backwards does.
+var _all_back := OS.get_cmdline_user_args().has("--throwback")
+## Test (--testwarn): a Paper Plane at the player from behind every 6 s.
+var _test_warn := OS.get_cmdline_user_args().has("--testwarn")
+var _warn_t := 0.0
+var _test_trail := OS.get_cmdline_user_args().has("--testtrail")
 var _give := ""
 var _give_t := 1.0
 var _tick := 0.0    # time to the next roulette tick
@@ -134,6 +150,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if race.state == "countdown":
 		return
+	_show_trails(delta)
 	# Tracks with something items can break (the cave's crystal wall).
 	if race.track.has_method("item_touch"):
 		for c in get_children():
@@ -143,36 +160,78 @@ func _physics_process(delta: float) -> void:
 	for k in race.karts:
 		if k.remote:
 			continue   # (online: its own machine picks up and uses its items, and tells us)
-		if k.item_roll > 0.0:
+		if k.item_roll > 0.0 or k.item2_roll > 0.0:
 			k.item_roll = maxf(k.item_roll - delta, 0.0)
+			k.item2_roll = maxf(k.item2_roll - delta, 0.0)
 			if k == race.player:
 				_roulette_sound(delta)
-		# Drive through a box: take an item, if your hands are free.
-		if k.item == "":
+		# Drive through a box: take an item, if there's room (two at most).
+		if k.has_item_room():
 			for b in boxes:
 				if not b.taken and _flat_dist(b.global_position, k.global_position) < PICKUP_RADIUS:
 					b.take()
 					Online.send(0, &"box", boxes.find(b))
 					Sfx.at(b, "item_box", 3.0 if k == race.player else 0.0)
-					k.item = ItemInfo.roll(order.find(k), order.size(), _rng, _no_slowmo())
-					k.item_roll = ROULETTE
+					var got := ItemInfo.roll(order.find(k), order.size(), _rng, _no_slowmo())
+					if k.item == "":
+						k.item = got
+						k.item_roll = ROULETTE
+					else:
+						k.item2 = got
+						k.item2_roll = ROULETTE
+					if _log:
+						print("GOT   %6.2f %s %s%s" % [race.race_time, _id(k), got, " (second)" if k.item2 != "" else ""])
 					break
-		# Use it (on the press, once the roulette has stopped).
+		# Use it (on the press, once the roulette has stopped). A Spikeball or
+		# Plant Bait is held out behind you instead, until the button's let go.
 		var pressed := k.use_item
-		if pressed and not _was_pressed.get(k, false) and k.item != "" and k.item_roll <= 0.0 and k.spin_time <= 0.0 and k.hold_time <= 0.0 and k.item_active == "":
+		if k.item_trail != "" and (k.spin_time > 0.0 or k.rescue_time > 0.0 or k.finished):
+			_lose_trail(k)   # (spun out / gone / done: it's knocked away)
+		if pressed and not _was_pressed.get(k, false) and k.item_trail == "" and k.item != "" and k.item_roll <= 0.0 and k.spin_time <= 0.0 and k.hold_time <= 0.0 and k.item_active == "":
 			var id := k.item
-			k.item = ""
-			var extra := {"win": _rng.randf() < COIN_WIN}   # (Double or Nothing: decided here, the same everywhere)
-			_use(k, id, extra)
-			Online.send(0, &"use", [race.karts.find(k), id, extra])
+			# The reserve moves up (its roulette, if still spinning, carries on).
+			k.item = k.item2
+			k.item_roll = k.item2_roll
+			k.item2 = ""
+			k.item2_roll = 0.0
+			if id in TRAILABLE:
+				k.item_trail = id
+				Sfx.at(k, "item_box", -4.0 if k == race.player else -8.0, 0.8, true)
+				if _log:
+					print("TRAIL %6.2f %s %s" % [race.race_time, _id(k), id])
+			else:
+				_fire(k, id)
+		elif not pressed and k.item_trail != "" and not (_test_trail and k == race.player):
+			var id := k.item_trail
+			k.item_trail = ""
+			_fire(k, id)
 		_was_pressed[k] = pressed
 	# Debug (--giveitem=<id>): keep handing the player that item, for testing.
 	if _give != "" and race.player.item == "" and race.player.item_roll <= 0.0:
 		_give_t -= delta
 		if _give_t <= 0.0:
 			_give_t = 2.5
-			race.player.item = _give
+			race.player.item = _give.get_slice(",", 0)
 			race.player.item_roll = ROULETTE
+	# (and a second: --giveitem=<first>,<second>)
+	if _give.contains(",") and race.player.item != "" and race.player.item_roll <= 0.0 and race.player.item2 == "":
+		race.player.item2 = _give.get_slice(",", 1)
+		race.player.item2_roll = ROULETTE
+	# (--testtrail: the player always has a Spikeball held out behind)
+	if _test_trail and race.player.item_trail == "" and race.player.spin_time <= 0.0:
+		race.player.item_trail = "spikeball"
+	if _test_warn and race.race_time > 4.0:
+		_warn_t -= delta
+		if _warn_t <= 0.0:
+			_warn_t = 6.0
+			var pl := PaperPlane.new()
+			pl.system = self
+			pl.owner_kart = kart_behind(race.player) if kart_behind(race.player) else race.player
+			pl.target = race.player
+			pl.speed = PLANE_SPEED
+			pl.height = 1.4
+			add_child(pl)
+			pl.launch(race.player, -60.0)
 	if _afflict == "blind" and race.player.blind_time <= 0.0:
 		race.player.blind_time = SONAR_TIME
 	elif _afflict == "slowmo" and race.player.slowmo_time <= 0.0:
@@ -194,10 +253,112 @@ func _physics_process(delta: float) -> void:
 				_chip_trails.erase(k)
 
 
+## Use an item for real (and tell the other machines).
+func _fire(k: Kart, id: String) -> void:
+	var extra := {"win": _rng.randf() < COIN_WIN}   # (Double or Nothing: decided here, the same everywhere)
+	if (k.aim_back or _all_back) and id in THROW_BACK:
+		extra["back"] = true
+		if _log:
+			print("THROWBACK %6.2f %s %s" % [race.race_time, _id(k), id])
+	_use(k, id, extra)
+	Online.send(0, &"use", [race.karts.find(k), id, extra])
+
+
+## A held-out item knocked away (spun out, fell off...): it's just gone.
+func _lose_trail(k: Kart) -> void:
+	k.item_trail = ""
+	var at := (_trails[k] as Node3D).global_position if _trails.has(k) else k.global_position
+	_poof(at)
+
+
+## Something coming at `k` from `from`: if it's from behind and `k` is
+## holding an item out back, the two knock each other out. True: blocked.
+func guard(k: Kart, from: Vector3) -> bool:
+	if k.item_trail == "":
+		return false
+	var to := from - k.global_position
+	to.y = 0.0
+	if to.length() > 0.01 and to.normalized().dot(_flat_forward(k)) > 0.3:
+		return false   # (from the front: it's not in the way)
+	if _log:
+		print("GUARD %6.2f %s %s" % [race.race_time, _id(k), k.item_trail])
+	if not k.remote:
+		k.item_trail = ""   # (a remote kart's own machine clears it)
+	var at := (_trails[k] as Node3D).global_position if _trails.has(k) else from
+	_poof(at)
+	Sfx.at(k, "bubble_pop", 0.0, 0.8, true)
+	return true
+
+
+func _poof(at: Vector3) -> void:
+	var f := Flash.new()
+	add_child(f)
+	f.global_position = at
+	f.scale = Vector3.ONE * 0.45
+
+
+## Held-out items: a model behind each kart that has one.
+var _trails := {}
+func _show_trails(delta: float) -> void:
+	for k in race.karts:
+		var want := k.item_trail
+		var have: Node3D = _trails.get(k)
+		if have and (want == "" or str(have.get_meta("id")) != want or not is_instance_valid(have)):
+			if is_instance_valid(have):
+				have.queue_free()
+			_trails.erase(k)
+			have = null
+		if want != "" and have == null and k.visual:
+			have = ItemModels.spikeball() if want == "spikeball" else ItemModels.lure()
+			have.set_meta("id", want)
+			k.visual.add_child(have)
+			# Small and tucked in close (the chase camera sits just behind).
+			have.position = Vector3(0, 0.32 if want == "spikeball" else 0.08, 1.45)   # (the kart faces -z)
+			have.scale = Vector3.ONE * (0.5 if want == "spikeball" else 0.75)
+			_trails[k] = have
+		if have:
+			have.rotate_y(delta * 3.0)
+
+
+## What's coming for `k`: [item id, metres away] of the nearest thing
+## homing on it or rolling its way, or [] if nothing. (Incoming warning.)
+func incoming(k: Kart) -> Array:
+	var best := []
+	var bd := INF
+	for c in get_children():
+		var id := ""
+		var d := INF
+		if c is Homer and (c as Homer).target == k:
+			id = "homing_bomb" if c is HomingBomb else ("paper_plane" if c is PaperPlane else "sprout_swarm")
+			if c is Sprout and float(c.get("_cling")) >= 0.0:
+				continue   # (already clinging on)
+			d = (c as Node3D).global_position.distance_to(k.global_position)
+			if d > WARN_HOMER:
+				continue   # (a long way off yet)
+		elif c is Spikeball:
+			var s := c as Spikeball
+			if s.owner_kart == k and s.bounces == 0:
+				continue
+			var to := k.global_position - s.global_position
+			d = to.length()
+			var v := Vector3(s.velocity.x, 0.0, s.velocity.z)
+			if d > WARN_SPIKE or v.length() < 1.0 or absf(to.y) > 4.0:
+				continue
+			var flat := Vector3(to.x, 0.0, to.z)
+			var along := flat.dot(v.normalized())
+			if along <= 0.0 or (flat - v.normalized() * along).length() > 4.0:
+				continue   # (not coming this way)
+			id = "spikeball"
+		if id != "" and d < bd:
+			bd = d
+			best = [id, d]
+	return best
+
+
 ## Your item roulette: ticks while it spins, a ding when it lands.
 func _roulette_sound(delta: float) -> void:
 	_tick -= delta
-	if race.player.item_roll <= 0.0:
+	if race.player.item_roll <= 0.0 and race.player.item2_roll <= 0.0:
 		Sfx.ui("roulette_done")
 		_tick = 0.0
 	elif _tick <= 0.0:
@@ -207,14 +368,15 @@ func _roulette_sound(delta: float) -> void:
 
 func _use(k: Kart, id: String, extra := {}) -> void:
 	Sfx.at(k, "item_" + id, 3.0 if k == race.player else 0.0, 1.0, true)
+	var back: bool = extra.get("back", false)   # (thrown backwards: see THROW_BACK)
 	match id:
 		"spikeball":
 			var s := Spikeball.new()
 			s.system = self
 			s.owner_kart = k
 			add_child(s)
-			var fwd := _flat_forward(k)
-			s.global_position = k.global_position + fwd * 2.2 + Vector3.UP * 0.6
+			var fwd := _flat_forward(k) * (-1.0 if back else 1.0)
+			s.global_position = k.global_position + fwd * (2.6 if back else 2.2) + Vector3.UP * 0.6
 			s.velocity = fwd * SPIKE_SPEED
 		"shockwave":
 			_shockwave(k)
@@ -243,11 +405,12 @@ func _use(k: Kart, id: String, extra := {}) -> void:
 			var pl := PaperPlane.new()
 			pl.system = self
 			pl.owner_kart = k
-			pl.target = kart_ahead(k)
+			pl.target = kart_behind(k) if back else kart_ahead(k)
 			pl.speed = PLANE_SPEED
 			pl.height = 1.4
+			pl.dir = -1.0 if back else 1.0
 			add_child(pl)
-			pl.launch(k)
+			pl.launch(k, -2.5 if back else 2.5)
 		"homing_bomb":
 			var hb := HomingBomb.new()
 			hb.system = self
@@ -259,7 +422,7 @@ func _use(k: Kart, id: String, extra := {}) -> void:
 			add_child(hb)
 			hb.launch(k, 0.0)
 		"sprout_swarm":
-			var tgt := kart_ahead(k)
+			var tgt := kart_behind(k) if back else kart_ahead(k)
 			for i in SPROUTS:
 				var sp := Sprout.new()
 				sp.system = self
@@ -268,8 +431,9 @@ func _use(k: Kart, id: String, extra := {}) -> void:
 				sp.slot = i
 				sp.speed = SPROUT_SPEED * (1.0 - 0.06 * i)
 				sp.height = 0.0
+				sp.dir = -1.0 if back else 1.0
 				add_child(sp)
-				sp.launch(k, 2.0)
+				sp.launch(k, -2.6 if back else 2.0)
 				sp.lane += (i - 1) * 1.4
 		"captains_whistle":
 			var w := Whistle.new()
@@ -411,6 +575,19 @@ func track_point(off: float, lane: float) -> Vector3:
 
 
 ## The kart one place ahead of `k` that's still racing (null if `k` leads).
+## The kart one place behind still racing (null if none): for items thrown back.
+func kart_behind(k: Kart) -> Kart:
+	if race.battle:
+		return _nearest_rival(k, false, true)
+	var order := race.standings()
+	var i := order.find(k) + 1
+	while i > 0 and i < order.size():
+		if not order[i].finished:
+			return order[i]
+		i += 1
+	return null
+
+
 func kart_ahead(k: Kart) -> Kart:
 	if race.battle:
 		return _nearest_rival(k, true)
@@ -429,7 +606,7 @@ func _no_slowmo() -> Array:
 	if race.race_time - _slowmo_at < SLOWMO_GAP:
 		return ["slow_mo"]
 	for k in race.karts:
-		if k.item == "slow_mo":
+		if k.item == "slow_mo" or k.item2 == "slow_mo":
 			return ["slow_mo"]
 	return []
 
@@ -454,8 +631,9 @@ func leader(k: Kart) -> Kart:
 
 ## Battle: the nearest rival (not a teammate); `in_front` prefers one in
 ## front of `k` (any rival if nobody is).
-func _nearest_rival(k: Kart, in_front: bool) -> Kart:
-	var fwd := _flat_forward(k)
+func _nearest_rival(k: Kart, in_front: bool, behind := false) -> Kart:
+	var fwd := _flat_forward(k) * (-1.0 if behind else 1.0)
+	in_front = in_front or behind   # ("in front" of the way it's thrown)
 	var best: Kart = null
 	var best_front: Kart = null
 	var bd := INF
@@ -555,7 +733,7 @@ func hit(k: Kart, seconds: float, by: Kart = null) -> void:
 	Sfx.at(k, "hit", 0.0, 1.0, true)
 	_gloat(by, k)
 	if _log:
-		print("HIT  %6.2f %s" % [race.race_time, _id(k)])
+		print("HIT  %6.2f %s by %s" % [race.race_time, _id(k), _id(by) if by else "-"])
 	if k.driver:
 		k.driver.express("dizzy", seconds + 0.5)
 
@@ -686,7 +864,8 @@ class Spikeball extends Node3D:
 			if k.spin_time > 0.0:
 				continue
 			if ItemSystem._flat_dist(k.global_position, global_position) < 1.5:
-				system.hit(k, SPIKE_SPIN, owner_kart)
+				if not system.guard(k, global_position - velocity * 0.05):
+					system.hit(k, SPIKE_SPIN, owner_kart)
 				queue_free()
 				return
 		if _age > 10.0:
@@ -999,6 +1178,8 @@ class Homer extends Node3D:
 	var height := 1.2
 	var life := 12.0
 	var direct := false
+	## 1 runs up the track, -1 back down it (thrown backwards).
+	var dir := 1.0
 	var _fwd := Vector3.FORWARD
 	## Battle: flying free over the arena (no track), at height _y.
 	const FREE_TURN := 2.6
@@ -1011,10 +1192,10 @@ class Homer extends Node3D:
 		if system.race.battle:
 			# An arena has no track to follow: fly free, from in front of the kart.
 			_free = true
-			_fwd = ItemSystem._flat_forward(from)
+			_fwd = ItemSystem._flat_forward(from) * dir
 			var side := _fwd.cross(Vector3.UP) * (float(int(get("slot")) - 1) * 1.4 if get("slot") != null else 0.0)
 			_y = p.y + height
-			global_position = p + _fwd * maxf(ahead, 2.0) + side + Vector3.UP * height
+			global_position = p + _fwd * maxf(absf(ahead), 2.0) + side + Vector3.UP * height
 			return
 		off = system.track_offset(p)
 		lane = clampf(system.lane_of(p, off), -6.0, 6.0)
@@ -1045,7 +1226,7 @@ class Homer extends Node3D:
 			return false
 		if target and not direct:
 			var tp := target.global_position
-			var gap := fposmod(system.track_offset(tp) - off, system.race.track.length())
+			var gap := fposmod((system.track_offset(tp) - off) * dir, system.race.track.length())
 			var d := ItemSystem._flat_dist(tp, global_position)
 			var level := absf(tp.y - global_position.y) < 8.0   # (not a floor above or below)
 			if level and (d < DIRECT_AT or (gap > system.race.track.length() * 0.5 and d < 20.0)):
@@ -1057,7 +1238,7 @@ class Homer extends Node3D:
 				return true
 			global_position += to.normalized() * minf(speed * 1.1 * delta, to.length())
 		else:
-			off += speed * delta
+			off += speed * delta * dir
 			if target:
 				var tl := clampf(system.lane_of(target.global_position, off), -6.0, 6.0)
 				lane = move_toward(lane, tl, 9.0 * delta)
@@ -1120,7 +1301,8 @@ class PaperPlane extends Homer:
 	func _physics_process(delta: float) -> void:
 		_t += delta
 		if chase(delta):
-			system.hit(target, PLANE_SPIN, owner_kart)
+			if not system.guard(target, global_position - _fwd * 1.0):
+				system.hit(target, PLANE_SPIN, owner_kart)
 			queue_free()
 			return
 		if target == null and life < 9.0:
@@ -1233,14 +1415,16 @@ class Sprout extends Homer:
 				_fall()
 			return
 		if chase(delta):
-			if system.strike(target, owner_kart):
+			if system.guard(target, global_position - _fwd * 1.0):
+				_fall()
+			elif system.strike(target, owner_kart):
 				_cling = 0.0
 				target.slow_time = maxf(target.slow_time, SPROUT_CLING)
 				target.slow_mult = SPROUT_SLOW
 				if target.driver:
 					target.driver.express("shocked", 1.0)
 				if system._log:
-					print("CLING %6.2f %s" % [system.race.race_time, ItemSystem._id(target)])
+					print("CLING %6.2f %s by %s" % [system.race.race_time, ItemSystem._id(target), ItemSystem._id(owner_kart) if owner_kart else "-"])
 			else:
 				_fall()
 			return
