@@ -9,7 +9,7 @@ const CUPS := [
 	{"id": "handy", "name": "The Handy Cup", "topper": "hand", "tracks": ["rink", "station", "seedling", "heist"]},   # (Bingit Hockey's cup)
 	# Unlockable later (no home game: tracks that extend the games' worlds).
 	# Unlocked for now, until the user decides how you earn it. More tracks to come.
-	{"id": "rainbow", "name": "Rainbow Cup", "unlockable": true, "tracks": ["carpet", "mountain", "house", "cave"]},
+	{"id": "rainbow", "name": "Rainbow Cup", "topper": "rainbow", "unlockable": true, "tracks": ["carpet", "mountain", "house", "cave"]},
 	{"id": "star", "name": "Star Cup", "unlockable": true, "tracks": ["dungeon", "galaxy", "downhill", "gkc"]},
 ]
 ## Points for 1st, 2nd, ... 12th.

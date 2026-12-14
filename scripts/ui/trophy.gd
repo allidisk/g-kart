@@ -8,12 +8,14 @@ extends Node3D
 const METAL := [Color("e0a418"), Color("9eacc0"), Color("c97a3e")]
 const SHINE := [Color("ffe07a"), Color("e2e9f3"), Color("f2b27a")]
 const NAMES := ["GOLD", "SILVER", "BRONZE"]
+const RAINBOW := [Color("f0353f"), Color("ff8a1f"), Color("ffd91f"), Color("35c759"), Color("2f8cff"), Color("9a4dff")]
 
 var place := 0
 var topper := "star"
 
 
-## topper: what crowns the cup ("hand" for The Handy Cup, "star" otherwise).
+## topper: what makes this cup its own ("hand" for The Handy Cup, "rainbow" for
+## the Rainbow Cup, "star" otherwise).
 static func make(p: int, cup_name := "", topper := "star") -> Trophy:
 	var t := Trophy.new()
 	t.place = clampi(p, 0, 2)
@@ -64,6 +66,9 @@ func _build(cup_name: String) -> void:
 	Toon.add(root, Toon.loft([[1.94, 0.6, 0.6, 0.0], [1.97, 0.69, 0.69, 0.0], [2.02, 0.69, 0.69, 0.0], [2.05, 0.6, 0.6, 0.0]], 2.0, 40), shine)
 	# A band round the middle.
 	Toon.add(root, Toon.tube(0.615, 0.6, 0.08, 40), shine, Transform3D(Basis(), Vector3(0, 1.6, 0)))
+	if topper == "rainbow":
+		_rainbow(root, metal, shine)
+		return
 	# Two curly handles.
 	for side: float in [-1.0, 1.0]:
 		var pts := PackedVector3Array([
@@ -87,6 +92,40 @@ func _build(cup_name: String) -> void:
 	else:
 		# The others: the open cup's shine.
 		Toon.add(root, Toon.ball(0.5, 8, 24), shine, Transform3D(Basis().scaled(Vector3(1.15, 0.06, 1.15)), Vector3(0, 2.02, 0)))
+
+
+## The Rainbow Cup is the pot at the end of the rainbow: heaped with coins (of
+## its own metal), under a rainbow that lands in a cloud on either side, where
+## the handles would be.
+func _rainbow(root: Node3D, metal: Material, shine: Material) -> void:
+	for i in RAINBOW.size():
+		var r := 1.14 - i * 0.07
+		var arch := PackedVector3Array()
+		for j in 41:
+			var a := lerpf(-0.12, PI + 0.12, j / 40.0)
+			arch.append(Vector3(cos(a) * r, 1.82 + sin(a) * r * 0.9, 0.0))
+		var radii: Array = []
+		radii.resize(arch.size())
+		radii.fill(0.042)
+		Toon.add(root, Toon.sweep(arch, radii, 12), Toon.mat(RAINBOW[i], 2.0, 0.7, 0.12, 0.3))
+	var cloud := Toon.mat(Color("fbfdff"), 3.0, 0.0, 0.12, 0.0)
+	for side: float in [-1.0, 1.0]:
+		# Puffs: [out, up, front, size]
+		for p: Array in [[0.95, 1.66, 0.0, 0.25], [0.72, 1.62, -0.06, 0.18], [1.2, 1.63, -0.02, 0.17], [0.86, 1.78, -0.1, 0.16], [1.06, 1.79, -0.06, 0.15]]:
+			Toon.add(root, Toon.ball(float(p[3]), 14, 22), cloud, Transform3D(Basis().scaled(Vector3(1.0, 0.86, 0.9)), Vector3(side * float(p[0]), p[1], p[2])))
+	# The heap, then loose coins lying on it every which way.
+	Toon.add(root, Toon.ball(0.56, 12, 28), metal, Transform3D(Basis().scaled(Vector3(1.0, 0.5, 1.0)), Vector3(0, 2.0, 0)))
+	var coin := Toon.tube(0.135, 0.135, 0.045, 20)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for ring: Array in [[0.5, 11], [0.33, 8], [0.15, 4], [0.0, 1]]:
+		for i in int(ring[1]):
+			var a: float = TAU * (i + float(ring[0]) * 3.0) / float(ring[1])
+			var out: float = ring[0]
+			var up := 2.01 + 0.28 * sqrt(maxf(1.0 - pow(out / 0.56, 2.0), 0.0))
+			var lie := Basis.from_euler(Vector3(rng.randf_range(-0.35, 0.35), rng.randf() * TAU, rng.randf_range(-0.35, 0.35)))
+			var slope := Basis(Vector3(sin(a), 0, -cos(a)), -out * 1.5)
+			Toon.add(root, coin, shine if (i + int(out * 10.0)) % 3 else metal, Transform3D(slope * lie, Vector3(cos(a) * out, up, sin(a) * out)))
 
 
 ## An open hand standing up from the lid, palm to the front (-Z): a cuff,
