@@ -44,6 +44,10 @@ ITEMS THAT USE THE BUTTON DIFFERENTLY
   Captain's Whistle ..... hold the item button to grow the ring, let go to pull.
   Beat Boost ............ tap the item button on the beat.
 
+UNLOCKING DRIVERS AND KARTS
+  Finish races to unlock more: something new every 4 races, in any mode and
+  wherever you place. Driver select shows how many are left until the next one.
+
 SPLIT SCREEN (2 to 8 players on one PC)
   1. Plug in a controller for each player (one player can use the keyboard).
   2. Split Screen: everyone presses A (or Enter) to join, picks a driver and
