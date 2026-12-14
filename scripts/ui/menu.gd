@@ -26,6 +26,8 @@ const ART_SIZE := 700.0
 const ATTRACT_AFTER := 20.0
 ## Modes with an engine class to pick (Left / Right on their card).
 const CC_MODES := ["grand_prix", "vs"]
+## What a split-screen party can play.
+const PARTY_MODES := ["grand_prix", "vs", "battle"]
 const CLASSES := [50, 100, 150]
 const ATTRACT_CLIP := "res://ui/clips/attract.ogv"
 ## The mode menu. clip: ui/clips/<clip>.ogv ("" = none). ready: false = coming soon.
@@ -33,6 +35,7 @@ const MODES := [
 	{"id": "grand_prix", "name": "Grand Prix", "blurb": "A cup of races, back to back.", "clip": "grand_prix", "ready": true},
 	{"id": "vs", "name": "VS Race", "blurb": "One race against eleven rivals, items and all.", "clip": "vs_race", "ready": true},
 	{"id": "time_trial", "name": "Time Trial", "blurb": "Just you and the clock. Beat your best time.", "clip": "time_trial", "ready": true},
+	{"id": "split", "name": "Split Screen", "blurb": "2 to 8 players, one screen.", "clip": "vs_race", "ready": true},
 	{"id": "online", "name": "Online", "blurb": "Race your friends over Steam.", "clip": "vs_race", "ready": true},
 	{"id": "battle", "name": "Battle", "blurb": "Kart combat in the arena.", "clip": "battle", "ready": true},
 	{"id": "settings", "name": "Settings", "blurb": "Music, sound and voice volume; fullscreen.", "clip": "", "ready": true},
@@ -65,6 +68,7 @@ var _mode_sel := 1
 var _preview: VideoStreamPlayer
 var _soon: Control
 var _mode_desc: Label
+var _mode_head: Label
 var _mode_extra: Label
 
 var _tracks: Control
@@ -144,7 +148,13 @@ func _ready() -> void:
 	_make_world()
 	_make_ui()
 	_start_music()
-	if str(args.get("screen", "")) == "build":
+	if args.has("screen") and str(args.screen) != "party":
+		GameSettings.party.clear()
+	if str(args.get("screen", "")) == "party":
+		_show_party()
+	elif GameSettings.is_split():   # (back from a split-screen race: same players, pick what's next)
+		_show_mode(true)
+	elif str(args.get("screen", "")) == "build":
 		_show_select(true)
 		_show_build()
 	elif str(args.get("screen", "")) == "select" or GameSettings.driver != "":
@@ -219,6 +229,11 @@ func _process(delta: float) -> void:
 		"select", "build", "go":
 			_animate_stage(delta)
 	_swallow_accept = false
+	if _wait_release:
+		if Input.is_action_pressed("ui_accept") or Input.is_action_pressed("ui_cancel") or Input.is_action_pressed("pause"):
+			return
+		_wait_release = false
+		return
 	match _screen:
 		"mode":
 			_handle_mode_input()
@@ -678,11 +693,12 @@ func _make_modes() -> void:
 	var head := UIStyle.small_label("Choose a mode", 44, Color.WHITE)
 	head.position = Vector2(48, 30)
 	_modes.add_child(head)
+	_mode_head = head
 	for i in MODES.size():
 		var m: Dictionary = MODES[i]
 		var card := PanelContainer.new()
-		card.position = Vector2(48, 112 + i * 128)
-		card.custom_minimum_size = Vector2(540, 112)
+		card.position = Vector2(48, 98 + i * 110)
+		card.custom_minimum_size = Vector2(540, 98)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		_modes.add_child(card)
 		var mc := MarginContainer.new()
@@ -698,7 +714,7 @@ func _make_modes() -> void:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(row)
-		var name_l := UIStyle.small_label(m.name, 46, Color.WHITE)
+		var name_l := UIStyle.small_label(m.name, 40, Color.WHITE)
 		name_l.name = "Name"
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_l)
@@ -711,7 +727,7 @@ func _make_modes() -> void:
 			cc_l.name = "CC"
 			cc_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(cc_l)
-		var blurb := UIStyle.small_label(m.blurb, 22, UIStyle.ICE)
+		var blurb := UIStyle.small_label(m.blurb, 20, UIStyle.ICE)
 		v.add_child(blurb)
 		card.mouse_entered.connect(func() -> void:
 			if _screen == "mode":
@@ -782,6 +798,9 @@ func _show_mode(instant: bool) -> void:
 	_build_ui.visible = false
 	_tracks.visible = false
 	_modes.visible = true
+	_mode_head.text = "Split screen, %d players  -  Choose a mode" % GameSettings.party.size() if GameSettings.is_split() else "Choose a mode"
+	if GameSettings.is_split() and not MODES[_mode_sel].id in PARTY_MODES:
+		_mode_sel = 1
 	_refresh_mode()
 	if not instant:
 		_modes.modulate.a = 0.0
@@ -803,7 +822,10 @@ func _handle_mode_input() -> void:
 		_choose_mode()
 	elif Input.is_action_just_pressed("ui_cancel"):
 		Sfx.ui("ui_back")
-		_show_title()
+		if GameSettings.is_split():
+			_show_party()
+		else:
+			_show_title()
 
 
 func _mode_to(i: int) -> void:
@@ -817,6 +839,9 @@ func _mode_to(i: int) -> void:
 
 func _choose_mode() -> void:
 	var m: Dictionary = MODES[_mode_sel]
+	if GameSettings.is_split() and not m.id in PARTY_MODES:
+		Sfx.ui("ui_error")
+		return
 	if not m.ready:
 		# Not built yet: a little shake, and the stamp thumps.
 		var card := _mode_cards[_mode_sel]
@@ -836,6 +861,9 @@ func _choose_mode() -> void:
 		_ui.add_child(panel)
 		return
 	Sfx.ui("ui_ok")
+	if m.id == "split":
+		_show_party()
+		return
 	GameSettings.mode = m.id
 	if m.id == "online":
 		get_tree().change_scene_to_file("res://scenes/lobby.tscn")   # (host or join there; drivers are picked from the lobby)
@@ -850,12 +878,12 @@ func _refresh_mode() -> void:
 	var m: Dictionary = MODES[_mode_sel]
 	for i in _mode_cards.size():
 		var on := i == _mode_sel
-		var ready: bool = MODES[i].ready
+		var ready: bool = MODES[i].ready and (not GameSettings.is_split() or MODES[i].id in PARTY_MODES)
 		_mode_cards[i].add_theme_stylebox_override("panel", UIStyle.panel_box(UIStyle.GOLD if on else Color(1, 1, 1, 0.55), 22, 7 if on else 4,
 			Color(0.22, 0.24, 0.55, 0.95) if on else UIStyle.PANEL))
 		var name_l := _mode_cards[i].find_child("Name", true, false) as Label
 		name_l.add_theme_color_override("font_color", UIStyle.GOLD if on else Color.WHITE)
-		_mode_cards[i].modulate.a = 1.0 if ready or on else 0.7
+		_mode_cards[i].modulate.a = 1.0 if ready else (0.35 if GameSettings.is_split() else (1.0 if on else 0.7))
 		_mode_cards[i].z_index = 1 if on else 0
 		var cc_l := _mode_cards[i].find_child("CC", true, false) as Label
 		if cc_l:
@@ -871,6 +899,8 @@ func _refresh_mode() -> void:
 			_mode_extra.text = "12 racers  -  %d laps  -  Left / Right: engine class" % TrackList.laps(GameSettings.track)
 		"time_trial":
 			_mode_extra.text = "%d laps  -  a record for every track" % TrackList.laps(GameSettings.track)
+		"split":
+			_mode_extra.text = "Grand Prix, VS Race or Battle  -  a controller each (one can use the keyboard)"
 		"settings":
 			_mode_extra.text = "Saved for next time, too"
 		"battle":
@@ -1110,7 +1140,44 @@ func _choose_track() -> void:
 	else:
 		GameSettings.track = id
 	_track_preview.stop()
+	if GameSettings.is_split():   # (everyone has picked already: straight to the race)
+		_go_party()
+		return
 	_show_select(false)
+
+
+## Split screen: the join screen (players pick their own driver and kart there).
+func _show_party() -> void:
+	_screen = "party"
+	for c: Control in [_title, _modes, _tracks, _select, _stage_frame, _build_ui]:
+		c.visible = false
+	_preview.stop()
+	var panel := PartyPanel.new()
+	panel.done.connect(func() -> void:
+		panel.queue_free()
+		_mode_sel = 1
+		_wait_release = true
+		_show_mode(false))
+	panel.cancelled.connect(func() -> void:
+		panel.queue_free()
+		_wait_release = true
+		_show_mode(false))
+	_ui.add_child(panel)
+
+
+## (The press that closed the join screen mustn't also pick a mode.)
+var _wait_release := false
+
+
+func _go_party() -> void:
+	_screen = "go"
+	_tracks.visible = false
+	Sfx.ui("ui_start")
+	if GameSettings.mode == "grand_prix":
+		GrandPrix.start(GrandPrix.cup)
+	_callout.text = "LET'S GO!"
+	_callout.visible = true
+	UIStyle.pop(_callout, 1.8)
 
 
 ## VS Race or Time Trial (the modes that pick a cup, then a track)?

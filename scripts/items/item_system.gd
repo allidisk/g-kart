@@ -108,15 +108,16 @@ var _warn_t := 0.0
 var _test_trail := OS.get_cmdline_user_args().has("--testtrail")
 var _give := ""
 var _give_t := 1.0
-var _tick := 0.0    # time to the next roulette tick
+var _tick := {}     # player Kart -> time to the next roulette tick
 var _afflict := ""  # debug: --afflict=blind|slowmo keeps doing that to the player
 
 
 func _ready() -> void:
 	add_to_group("item_system")
-	var fx := ItemFx.new()
-	fx.items = self
-	add_child(fx)
+	if not race.split:   # (split screen: one per view, see SplitScreen)
+		var fx := ItemFx.new()
+		fx.items = self
+		add_child(fx)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--giveitem="):
 			_give = a.trim_prefix("--giveitem=")
@@ -163,15 +164,15 @@ func _physics_process(delta: float) -> void:
 		if k.item_roll > 0.0 or k.item2_roll > 0.0:
 			k.item_roll = maxf(k.item_roll - delta, 0.0)
 			k.item2_roll = maxf(k.item2_roll - delta, 0.0)
-			if k == race.player:
-				_roulette_sound(delta)
+			if race.is_local(k):
+				_roulette_sound(k, delta)
 		# Drive through a box: take an item, if there's room (two at most).
 		if k.has_item_room():
 			for b in boxes:
 				if not b.taken and _flat_dist(b.global_position, k.global_position) < PICKUP_RADIUS:
 					b.take()
 					Online.send(0, &"box", boxes.find(b))
-					Sfx.at(b, "item_box", 3.0 if k == race.player else 0.0)
+					Sfx.at(b, "item_box", 3.0 if race.is_local(k) else 0.0)
 					var got := ItemInfo.roll(order.find(k), order.size(), _rng, _no_slowmo())
 					if k.item == "":
 						k.item = got
@@ -196,7 +197,7 @@ func _physics_process(delta: float) -> void:
 			k.item2_roll = 0.0
 			if id in TRAILABLE:
 				k.item_trail = id
-				Sfx.at(k, "item_box", -4.0 if k == race.player else -8.0, 0.8, true)
+				Sfx.at(k, "item_box", -4.0 if race.is_local(k) else -8.0, 0.8, true)
 				if _log:
 					print("TRAIL %6.2f %s %s" % [race.race_time, _id(k), id])
 			else:
@@ -356,18 +357,19 @@ func incoming(k: Kart) -> Array:
 
 
 ## Your item roulette: ticks while it spins, a ding when it lands.
-func _roulette_sound(delta: float) -> void:
-	_tick -= delta
-	if race.player.item_roll <= 0.0 and race.player.item2_roll <= 0.0:
+func _roulette_sound(k: Kart, delta: float) -> void:
+	var tick := float(_tick.get(k, 0.0)) - delta
+	_tick[k] = tick
+	if k.item_roll <= 0.0 and k.item2_roll <= 0.0:
 		Sfx.ui("roulette_done")
-		_tick = 0.0
-	elif _tick <= 0.0:
-		_tick = 0.085
+		_tick[k] = 0.0
+	elif tick <= 0.0:
+		_tick[k] = 0.085
 		Sfx.ui("roulette")
 
 
 func _use(k: Kart, id: String, extra := {}) -> void:
-	Sfx.at(k, "item_" + id, 3.0 if k == race.player else 0.0, 1.0, true)
+	Sfx.at(k, "item_" + id, 3.0 if race.is_local(k) else 0.0, 1.0, true)
 	var back: bool = extra.get("back", false)   # (thrown backwards: see THROW_BACK)
 	match id:
 		"spikeball":
@@ -447,7 +449,7 @@ func _use(k: Kart, id: String, extra := {}) -> void:
 					o.slowmo_time = SLOWMO_TIME
 					if _log:
 						print("SLOWMO %6.2f %s" % [race.race_time, _id(o)])
-					if o != race.player:   # the player gets the replay look on screen instead
+					if not race.is_local(o):   # a player gets the replay look on screen instead
 						var sw := Stopwatch.new()
 						sw.kart = o
 						add_child(sw)
@@ -761,7 +763,7 @@ func box_ahead(k: Kart, reach: float) -> ItemBox:
 
 ## Turns `n` about the vertical so its -Z (front) faces the camera.
 static func face_camera(n: Node3D) -> void:
-	var cam := n.get_viewport().get_camera_3d()
+	var cam := SplitScreen.camera_for(n)
 	if cam == null:
 		return
 	var d := cam.global_position - n.global_position

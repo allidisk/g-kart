@@ -104,7 +104,7 @@ func _ready() -> void:
 		time_left = float(race.args_get("time"))
 	for k in race.karts:
 		points[k] = 0.0
-		if k != race.player:   # (yours would sit in your view; the HUD says your side)
+		if race.split or k != race.player:   # (yours would sit in your view; the HUD says your side)
 			_add_marker(k)
 	auth = not race.online or Online.is_host()
 	_start()
@@ -193,6 +193,8 @@ func _add_marker(k: Kart) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = side_colors[team(k)] if team(k) >= 0 else Color.WHITE
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if race.split:
+		SplitScreen.fade_near(mat, 9.0)
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.position = Vector3(0, 3.4, 0)
@@ -202,6 +204,8 @@ func _add_marker(k: Kart) -> void:
 
 ## Markers right by the camera (under a table, in a tunnel) fill the view: hide those.
 func _process(_delta: float) -> void:
+	if race.split:
+		return   # (the material does it, for every view)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return

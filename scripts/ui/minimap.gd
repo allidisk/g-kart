@@ -5,6 +5,10 @@ extends Control
 ## Rotated so the long side of the track runs across.
 
 var race: Race
+## Whose map (null = the one player). Split screen's shared map: `shared`,
+## with every player marked in their colour.
+var me: Kart
+var shared := false
 
 var _outer := PackedVector2Array()
 var _inner := PackedVector2Array()
@@ -97,7 +101,13 @@ func _draw() -> void:
 		draw_colored_polygon(_mapped(_inner), Color(0.09, 0.1, 0.27, 0.9))
 		draw_polyline(_closed(_mapped(_inner)), UIStyle.NAVY, 3.0, true)
 	var t := race.track
-	var mine := _floor_of(race.player)
+	var you := me if me else race.player
+	if shared:   # (the floor the leading player is on)
+		for k in race.standings():
+			if race.is_local(k):
+				you = k
+				break
+	var mine := _floor_of(you)
 	if _outer.is_empty() and t.is_open():
 		for ri in _runs.size():
 			if _run_floor[ri] == mine:
@@ -122,10 +132,13 @@ func _draw() -> void:
 	var order := race.standings()
 	for i in range(order.size() - 1, -1, -1):
 		var k: Kart = order[i]
-		if k == race.player or _floor_of(k) != mine:
+		if k == you or _floor_of(k) != mine:
+			continue
+		if race.split and race.is_local(k):
+			_dot(k, 14.0, GameSettings.PARTY_COLORS[race.players.find(k)])
 			continue
 		_dot(k, 12.0, Color.WHITE if i > 0 else UIStyle.GOLD)
-	_dot(race.player, 16.0, UIStyle.GOLD)
+	_dot(you, 16.0, GameSettings.PARTY_COLORS[race.players.find(you)] if race.split else UIStyle.GOLD)
 
 
 ## The floor kart k is on (stacked tracks; 0 elsewhere).
@@ -148,9 +161,9 @@ func _dot(k: Kart, r: float, rim: Color) -> void:
 		draw_circle(p, r * 0.5 + 1.5, rim)
 		draw_circle(p, r * 0.5 - 0.5, def.kart_paint)
 		return
-	if rim == UIStyle.GOLD:
+	if rim != Color.WHITE:
 		draw_circle(p, r * 0.92, UIStyle.NAVY)
-		draw_circle(p, r * 0.92 - 2.0, UIStyle.GOLD)
+		draw_circle(p, r * 0.92 - 2.0, rim)
 	draw_texture_rect(icon, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false)
 
 

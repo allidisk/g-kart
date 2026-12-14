@@ -8,6 +8,8 @@ const SONAR := preload("res://shaders/sonar_vision.gdshader")
 const SLOWMO := preload("res://shaders/slowmo_replay.gdshader")
 
 var items: ItemSystem
+## Whose effects (null = the one player).
+var kart: Kart
 var _sonar: ColorRect
 var _slowmo: ColorRect
 var _beats: BeatPips
@@ -40,7 +42,7 @@ func _screen_rect(shader: Shader) -> ColorRect:
 
 
 func _process(delta: float) -> void:
-	var k := items.race.player
+	var k := kart if kart else items.race.player
 	if k == null:
 		return
 	_sonar_a = move_toward(_sonar_a, 1.0 if k.blind_time > 0.25 else 0.0, delta * 3.0)
@@ -49,7 +51,8 @@ func _process(delta: float) -> void:
 	# Easter egg: scenery that looks different to sonar (the Heist museum's
 	# artifacts become plain boxes) swaps while the effect is mostly in.
 	var sonar_on := _sonar_a > 0.5
-	if sonar_on != _sonar_swapped:
+	# (Split screen shares one world: it would change for everyone, so no swap.)
+	if sonar_on != _sonar_swapped and not items.race.split:
 		_sonar_swapped = sonar_on
 		get_tree().call_group("sonar_swap", "set_sonar", sonar_on)
 	_slowmo.visible = _slowmo_a > 0.0

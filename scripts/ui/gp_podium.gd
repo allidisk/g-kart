@@ -92,7 +92,7 @@ func _step(place: int, x: float, h: float, col: Color, id: String) -> void:
 	if def == null:
 		return
 	var k := Kart.new()
-	k.setup(def, GameSettings.builds.get(id, {}) if id == GrandPrix.player else {})
+	k.setup(def, _build_of(id))
 	k.voice.flat = true
 	add_child(k)
 	k.set_physics_process(false)
@@ -106,6 +106,14 @@ func _step(place: int, x: float, h: float, col: Color, id: String) -> void:
 	tw.tween_property(k, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if k.driver:
 		k.driver.express("happy", 60.0)
+
+
+## The kart a player raced in (CPUs: their signature kart).
+func _build_of(id: String) -> Dictionary:
+	var i := GameSettings.party_index(id)
+	if i >= 0:
+		return GameSettings.party[i].get("build", {})
+	return GameSettings.builds.get(id, {}) if id == GrandPrix.player else {}
 
 
 func _confetti() -> void:
@@ -174,8 +182,8 @@ func _ui(table: Array) -> void:
 	var you := -1
 	for i in table.size():
 		var id := str(table[i][0])
-		var mine := id == GrandPrix.player
-		if mine:
+		var mine := (id == GrandPrix.player or GameSettings.party_index(id) >= 0)
+		if mine and you < 0:   # (split screen: the best placed player)
 			you = i
 			_you = i
 		var h := HBoxContainer.new()
@@ -185,7 +193,7 @@ func _ui(table: Array) -> void:
 		pl.custom_minimum_size.x = 64
 		h.add_child(pl)
 		var def := Roster.find(id)
-		var n := UIStyle.small_label(def.display_name if def else id, 22, UIStyle.GOLD if mine else Color.WHITE)
+		var n := UIStyle.small_label((GameSettings.party_tag(id) + def.display_name) if def else id, 22, UIStyle.GOLD if mine else Color.WHITE)
 		n.custom_minimum_size.x = 220
 		h.add_child(n)
 		var pts := UIStyle.num_label(str(table[i][1]), 22, UIStyle.GOLD if mine else Color.WHITE)
@@ -194,6 +202,9 @@ func _ui(table: Array) -> void:
 		h.add_child(pts)
 	if you >= 0:
 		var line := "YOU WON THE CUP!" if you == 0 else "YOU FINISHED %s" % "".join(UIStyle.place_parts(you))
+		if GameSettings.is_split():
+			var who := "PLAYER %d" % (GameSettings.party_index(str(table[you][0])) + 1)
+			line = who + (" WON THE CUP!" if you == 0 else " FINISHED %s" % "".join(UIStyle.place_parts(you)))
 		var y := UIStyle.num_label(line, 40, UIStyle.GOLD if you < 3 else Color.WHITE)
 		y.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		y.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -165,6 +165,8 @@ var _racelog := OS.get_cmdline_user_args().has("--racelog")
 var _was_on_floor := true
 var _steer_smooth := 0.0
 var _events: Array[String] = []
+var _anim_dt := 0.0     # time since the driver was last posed (see _update_visual)
+var _anim_frame := -1
 var _squash := 0.0
 var _squash_v := 0.0
 var _bump := 0.0
@@ -862,6 +864,14 @@ func _update_visual(delta: float) -> void:
 	visual.basis = Basis(q).scaled(Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy)))
 	var ms := Time.get_ticks_msec()
 	visual.position = Vector3(sin(ms * 0.06) * _bump * 0.04 + sin(ms * 0.11) * 0.014 * _rev, absf(sin(ms * 0.083)) * 0.012 * _rev, 0.0)
+	_anim_dt += delta
+	# The moving parts and the driver only need posing for frames that get
+	# drawn (physics runs 120 times a second), in steps no longer than 1/40 s.
+	if Engine.get_process_frames() == _anim_frame and _anim_dt < 0.025:
+		return
+	_anim_frame = Engine.get_process_frames()
+	delta = _anim_dt
+	_anim_dt = 0.0
 	body.animate(_steer_smooth, speed, delta, _rev)
 	for s in _smoke:
 		s.emitting = _rev > 0.3

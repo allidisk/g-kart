@@ -83,7 +83,11 @@ func _process(delta: float) -> void:
 	var you: Node = race.get("player")
 	var info: Dictionary = race.get("info")
 	var laps := int(race.get("laps"))
-	if not _fast and _song.playing and you and info.has(you) and laps > 1 and int(info[you].lap) >= laps:
+	# (Split screen: as soon as any player starts their last lap.)
+	var last_lap := false
+	for p: Node in (race.get("players") if race.get("players") else [you]):
+		last_lap = last_lap or (p and info.has(p) and int(info[p].lap) >= laps)
+	if not _fast and _song.playing and laps > 1 and last_lap:
 		_fast = true
 		if _fast_song:
 			# Same bar and beat in the fast version (measured through the looping

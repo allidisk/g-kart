@@ -11,6 +11,11 @@ extends Camera3D
 var target: Kart
 ## Debug (--cam=rear): always look back, to see what gets dropped behind.
 var force_rear := false
+## Whose look-back button (split screen: that player's own device).
+var device := GameInput.ANY
+## Split screen: the kart on the lens is hidden from this view only, by its
+## render layer (see SplitScreen), not for everyone.
+var per_view := false
 var _yaw := 0.0
 var _pos := Vector3.ZERO
 var _ready_once := false
@@ -29,7 +34,7 @@ func _physics_process(delta: float) -> void:
 		_ready_once = true
 	_yaw = lerp_angle(_yaw, want_yaw, minf(delta * 4.5, 1.0))
 	var back := 1.0
-	if force_rear or Input.is_action_pressed("look_back"):
+	if force_rear or GameInput.pressed("look_back", device):
 		back = -1.0
 	var dir := Vector3(sin(_yaw), 0.0, cos(_yaw)) * back
 	var boost := 1.0 if target.boost_time > 0.0 else 0.0
@@ -53,7 +58,9 @@ func _physics_process(delta: float) -> void:
 	# Last resort: hide a kart that is practically on the lens.
 	for k in others:
 		var close := k.global_position.distance_to(_pos) < 1.5 or (k.global_position + Vector3.UP).distance_to(_pos) < 1.3
-		if close and k.visual.visible:
+		if per_view:
+			set_cull_mask_value(SplitScreen.kart_layer(k), not close)
+		elif close and k.visual.visible:
 			k.visual.visible = false
 			_hidden.append(k)
 		elif not close and k in _hidden:

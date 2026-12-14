@@ -26,6 +26,7 @@ Settings="*res://autoload/settings.gd"
 SteamService="*res://autoload/steam_service.gd"
 Online="*res://autoload/online.gd"
 Updater="*res://autoload/updater.gd"
+Hardware="*res://autoload/hardware.gd"
 
 [display]
 

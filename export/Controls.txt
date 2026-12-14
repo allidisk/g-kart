@@ -44,6 +44,14 @@ ITEMS THAT USE THE BUTTON DIFFERENTLY
   Captain's Whistle ..... hold the item button to grow the ring, let go to pull.
   Beat Boost ............ tap the item button on the beat.
 
+SPLIT SCREEN (2 to 8 players on one PC)
+  1. Plug in a controller for each player (one player can use the keyboard).
+  2. Split Screen: everyone presses A (or Enter) to join, picks a driver and
+     kart on their own card, then presses A again when ready.
+  3. Choose Grand Prix, VS Race or Battle.
+  X / Y / Q on the join screen changes the difficulty. With 5 to 8 players the
+  game runs at 30 frames a second and is best on a fast PC.
+
 PLAYING ONLINE (test build)
   1. Have Steam running and be signed in. Steam will say you're playing
      "Spacewar": that's Valve's test app, used until G-Kart has its own

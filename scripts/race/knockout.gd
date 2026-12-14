@@ -54,9 +54,11 @@ func _add_pips(k: Kart) -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if race.split:   # (yours is in your own view: it fades out right by a camera)
+		SplitScreen.fade_near(m, 5.0)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visible = k != race.player
+	mi.visible = race.split or k != race.player
 	k.add_child(mi)
 	_pips[k] = mi
 	_show_pips(k)
@@ -139,11 +141,10 @@ func _knock_out(k: Kart, by: Kart) -> void:
 	(_pips[k] as Node3D).visible = false
 	Sfx.at(k, "hit", 3.0)
 	race.call("_cheer", 0.6)
-	if race.hud:
-		if k == race.player:
-			race.hud.call("_show_callout", "KNOCKED OUT!", UIStyle.RED, 150, 1.8, "by %s" % name_of(by) if by else "")
-		elif by == race.player:
-			race.hud.call("_show_callout", "KO!", side_colors[team(by)], 200, 1.4, name_of(k))
+	if race.hud_of(k):
+		race.hud_of(k).call("_show_callout", "KNOCKED OUT!", UIStyle.RED, 150, 1.8, "by %s" % name_of(by) if by else "")
+	if by and race.hud_of(by):
+		race.hud_of(by).call("_show_callout", "KO!", side_colors[team(by)], 200, 1.4, name_of(k))
 	if _log:
 		print("KO   %6.2f %-11s by %-11s %s" % [race.race_time, (k.get_meta("def") as CharacterDef).id, (by.get_meta("def") as CharacterDef).id if by else "-", score_text()])
 
@@ -180,7 +181,7 @@ func _tick(delta: float) -> void:
 				_spawn[k] = SPAWN_GRACE
 				_grace[k] = SPAWN_GRACE
 				_show_pips(k)
-				(_pips[k] as Node3D).visible = k != race.player
+				(_pips[k] as Node3D).visible = race.split or k != race.player
 			continue
 		_grace[k] = maxf(float(_grace[k]) - delta, 0.0)
 		if _spawn.has(k):

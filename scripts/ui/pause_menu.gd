@@ -12,6 +12,7 @@ var _rows: Array[PanelContainer] = []
 var _root: Control
 var _settings: SettingsPanel
 var _opened_frame := 0
+var _head: Label
 
 
 func _ready() -> void:
@@ -22,6 +23,8 @@ func _ready() -> void:
 		_items.append(["restart", "Restart"])
 	_items.append(["settings", "Settings"])
 	_items.append(["quit", "Leave the online race" if race.online else ("Quit the cup" if race.grand_prix else "Quit to menu")])
+	if race.split:
+		Input.joy_connection_changed.connect(_on_pad)
 
 
 func _process(_delta: float) -> void:
@@ -39,6 +42,17 @@ func _process(_delta: float) -> void:
 		_choose(_sel)
 	elif Input.is_action_just_pressed("ui_cancel") or Input.is_action_just_pressed("pause"):
 		_choose(0)
+
+
+## Split screen: someone's controller came unplugged: stop until it's back.
+func _on_pad(d: int, connected: bool) -> void:
+	var i := race.devices.find(d)
+	if i < 0 or race.state == "finished" or race.players[i].finished:
+		return
+	if not connected and not _open:
+		_show()
+	if _head:
+		_head.text = "Paused" if connected else "Player %d: plug your controller back in" % (i + 1)
 
 
 func _show() -> void:
@@ -66,6 +80,7 @@ func _show() -> void:
 	v.add_theme_constant_override("separation", 12)
 	m.add_child(v)
 	var head := UIStyle.small_label("Paused", 52, UIStyle.GOLD)
+	_head = head
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(head)
 	_rows.clear()
@@ -135,6 +150,7 @@ func _close() -> void:
 	if _root:
 		_root.queue_free()
 		_root = null
+		_head = null
 
 
 func _refresh() -> void:
@@ -146,4 +162,6 @@ func _refresh() -> void:
 
 
 func _exit_tree() -> void:
+	if Input.joy_connection_changed.is_connected(_on_pad):
+		Input.joy_connection_changed.disconnect(_on_pad)
 	KartPlayerInput.locked = false   # (quit or left with the menu open)

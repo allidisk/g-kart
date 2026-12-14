@@ -8,6 +8,10 @@ extends Node
 const STEER_IN := 5.0
 const STEER_OUT := 9.0
 
+## Whose hands: GameInput.ANY (one player), KEYBOARD, or a controller number.
+var device := GameInput.ANY
+var _was_reset := false
+
 var _steer := 0.0
 ## Online pause menu open: the race carries on, but your hands are off the
 ## wheel (the menu takes the buttons). Set by PauseMenu.
@@ -26,17 +30,20 @@ func _physics_process(delta: float) -> void:
 		kart.use_item = false
 		kart.aim_back = false
 		return
-	kart.throttle = Input.get_action_strength("accelerate") - Input.get_action_strength("brake")
-	var want := Input.get_axis("steer_left", "steer_right")
+	kart.throttle = GameInput.strength("accelerate", device) - GameInput.strength("brake", device)
+	var want := GameInput.strength("steer_right", device) - GameInput.strength("steer_left", device)
 	var rate := STEER_OUT if absf(want) < absf(_steer) or want * _steer < 0.0 else STEER_IN
 	_steer = move_toward(_steer, want, rate * delta)
 	kart.steer = _steer
 	kart.steer_want = want
-	kart.drift_held = Input.is_action_pressed("drift")
-	kart.use_item = Input.is_action_pressed("use_item")
-	kart.aim_back = Input.is_action_pressed("look_back") or Input.is_action_pressed("brake") 		or Input.get_action_raw_strength("aim_back") > 0.6
-	if Input.is_action_just_pressed("reset_kart"):
+	kart.drift_held = GameInput.pressed("drift", device)
+	kart.use_item = GameInput.pressed("use_item", device)
+	kart.aim_back = GameInput.pressed("look_back", device) or GameInput.pressed("brake", device) \
+		or GameInput.strength("aim_back", device) > 0.5
+	var reset := GameInput.pressed("reset_kart", device)
+	if reset and not _was_reset:
 		kart.respawn()
+	_was_reset = reset
 
 
 ## Handing the kart over (the CPU takes it round after the finish): it steers

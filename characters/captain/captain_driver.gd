@@ -111,7 +111,7 @@ func drive(state: Dictionary, delta: float) -> void:
 
 
 func _face_camera(delta: float) -> void:
-	var cam := get_viewport().get_camera_3d()
+	var cam := SplitScreen.camera_for(self)
 	if cam == null:
 		return
 	var v := to_local(cam.global_position)

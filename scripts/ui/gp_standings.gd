@@ -93,7 +93,7 @@ func _ready() -> void:
 ## One driver's row: place, portrait, name, points this race, cup total.
 func _row(id: String, place: int) -> Control:
 	var def := Roster.find(id)
-	var mine := id == GrandPrix.player
+	var mine := (id == GrandPrix.player or GameSettings.party_index(id) >= 0)
 	var row := PanelContainer.new()
 	row.custom_minimum_size = Vector2(ROW_W, ROW_H - 4)
 	row.size = row.custom_minimum_size
@@ -119,7 +119,7 @@ func _row(id: String, place: int) -> Control:
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.custom_minimum_size = Vector2(40, 40)
 	h.add_child(pic)
-	var name_l := UIStyle.small_label(def.display_name if def else id, 27, UIStyle.GOLD if mine else Color.WHITE)
+	var name_l := UIStyle.small_label((GameSettings.party_tag(id) + def.display_name) if def else id, 27, UIStyle.GOLD if mine else Color.WHITE)
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(name_l)

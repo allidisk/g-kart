@@ -17,6 +17,13 @@ const ROW_W := 230.0
 const MAP_SIZE := Vector2(330, 190)
 
 var race: Race
+## Whose HUD (null = the one player).
+var me: Kart
+## "" = everything (one player). Split screen: "view" = one player's own HUD,
+## without the results; "board" = only the shared results, over all the views.
+var role := ""
+## Split screen: this view needs its own map (no spare cell for a shared one).
+var show_map := true
 
 var _root: Control
 var _lap_num: Label
@@ -79,6 +86,13 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	if me == null:
+		me = race.player
+	if role == "board":
+		_build_results()
+		if race.battle:
+			_add_battle_hud()
+		return
 	_build_lap_box()
 	_build_place()
 	_build_standings()
@@ -94,9 +108,35 @@ func _ready() -> void:
 		# Kart Hockey: no laps, places or map; the scoreboard and clock instead.
 		for c: Control in [_lap_box, _place_box, _standings, _map.get_parent() as Control]:
 			c.visible = false
-		var b := BattleHUD.new()
-		b.race = race
-		_root.add_child(b)
+		_add_battle_hud()
+	if role == "view":
+		_fit_view()
+
+
+func _add_battle_hud() -> void:
+	var b := BattleHUD.new()
+	b.race = race
+	b.me = me
+	b.role = role
+	_root.add_child(b)
+
+
+## A split-screen view is small: no list of all twelve racers, and the map
+## only when there is no shared one.
+func _fit_view() -> void:
+	_standings.visible = false
+	_drift.position.y += 10.0
+	var map_box := _map.get_parent() as Control
+	map_box.visible = map_box.visible and show_map
+	if race.players.size() > 4:   # (tiny views: the clock and item name would be unreadable)
+		_clock.visible = false
+		_item_name.visible = false
+		_map.modulate.a = 0.9
+
+
+## This player is done (split screen: the others may still be racing).
+func _done() -> bool:
+	return race.state == "finished" or (role == "view" and me.finished)
 
 
 # --- Building ----------------------------------------------------------------------
@@ -200,8 +240,8 @@ func _update_warning(delta: float) -> void:
 	if _items_sys == null:
 		_items_sys = get_tree().get_first_node_in_group("item_system") as ItemSystem
 	var threat := []
-	if _items_sys and race.state != "finished" and not race.player.finished:
-		threat = _items_sys.incoming(race.player)
+	if _items_sys and not _done() and not me.finished:
+		threat = _items_sys.incoming(me)
 	if threat.is_empty():
 		_warn.visible = false
 		_warn_beep = 0.0
@@ -224,7 +264,7 @@ func _update_warning(delta: float) -> void:
 
 func _update_item(delta: float) -> void:
 	_update_warning(delta)
-	var k := race.player
+	var k := me
 	var rolling := k.item_roll > 0.0
 	if rolling:
 		_item_cycle_t -= delta
@@ -300,7 +340,7 @@ func _build_standings() -> void:
 	_root.add_child(_standings)
 	for k in race.karts:
 		var def: CharacterDef = k.get_meta("def")
-		var mine := k == race.player
+		var mine := k == me
 		var row := PanelContainer.new()
 		var sb := UIStyle.panel_box(UIStyle.GOLD if mine else Color(def.kart_paint, 0.95), 14, 4 if mine else 3)
 		sb.content_margin_left = 6
@@ -344,6 +384,7 @@ func _build_map() -> void:
 	_root.add_child(p)
 	var m := Minimap.new()
 	m.race = race
+	m.me = me
 	m.custom_minimum_size = MAP_SIZE
 	p.add_child(m)
 	_map = m
@@ -424,7 +465,11 @@ func _build_results() -> void:
 # --- Every frame -------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if race == null or race.player == null:
+	if race == null or me == null:
+		return
+	if role == "board":
+		if not race.battle:
+			_update_results(race.standings(), race.state == "finished")
 		return
 	if race.battle:
 		_update_drift(delta)
@@ -435,10 +480,10 @@ func _process(delta: float) -> void:
 				c.modulate.a = move_toward(c.modulate.a, 0.0, delta * 3.0)
 		return
 	var order := race.standings()
-	var place := order.find(race.player)
-	var d: Dictionary = race.info[race.player]
+	var place := order.find(me)
+	var d: Dictionary = race.info[me]
 	var lap: int = clampi(int(d.lap), 1, race.laps)
-	var finished := race.state == "finished"
+	var finished := _done()
 
 	# Lap and clock.
 	if lap != _last_lap:
@@ -464,17 +509,22 @@ func _process(delta: float) -> void:
 		_last_place = place
 
 	# Standings slide into order.
-	for i in order.size():
-		var k: Kart = order[i]
-		(_row_place[k] as Label).text = str(i + 1)
-	_layout_standings(false, order)
+	if _standings.visible:
+		for i in order.size():
+			var k: Kart = order[i]
+			(_row_place[k] as Label).text = str(i + 1)
+		_layout_standings(false, order)
 
 	if race.time_trial and race.lap_times.size() != _splits_n:
 		_fill_splits()
 	_update_drift(delta)
 	_update_item(delta)
 	_update_callouts(delta, finished)
-	_update_results(order, finished)
+	if role == "":
+		_update_results(order, finished)
+	elif finished:
+		for c: Control in [_drift, _item_box, _item_name]:
+			c.modulate.a = move_toward(c.modulate.a, 0.0, delta * 3.0)
 
 
 func _layout_standings(snap: bool, order: Array = []) -> void:
@@ -487,12 +537,12 @@ func _layout_standings(snap: bool, order: Array = []) -> void:
 			row.position = target
 		else:
 			row.position = row.position.lerp(target, minf(get_process_delta_time() * 10.0, 1.0))
-		row.z_index = 1 if order[i] == race.player else 0
+		row.z_index = 1 if order[i] == me else 0
 
 
 func _update_drift(delta: float) -> void:
-	var k := race.player
-	var want := 1.0 if k.drifting and race.state != "finished" else 0.0
+	var k := me
+	var want := 1.0 if k.drifting and not _done() else 0.0
 	_drift.modulate.a = move_toward(_drift.modulate.a, want, delta * (6.0 if want > 0.0 else 3.0))
 	if not k.drifting:
 		return
@@ -508,6 +558,10 @@ func _update_drift(delta: float) -> void:
 
 
 func _show_callout(text: String, color: Color, size: int, seconds: float, sub := "") -> void:
+	if role == "board":   # (a call-out for everyone: each view shows it)
+		for h in race.screens.huds:
+			h._show_callout(text, color, size, seconds, sub)
+		return
 	_callout.text = text
 	_callout.add_theme_color_override("font_color", color)
 	_callout.add_theme_font_size_override("font_size", size)
@@ -532,14 +586,14 @@ func _update_callouts(delta: float, finished: bool) -> void:
 			_show_callout(str(n), [UIStyle.GREEN, UIStyle.GOLD, UIStyle.RED][n - 1], 220, 0.9)
 	elif not _go_shown:
 		_go_shown = true
-		_show_callout("GO!", UIStyle.GREEN, 240, 1.0, {"great": "GREAT START!", "good": "GOOD START", "early": "TOO EARLY!"}.get(race.start_result, ""))
-	if not finished and not _final_shown and int(race.info[race.player].lap) == race.laps and race.laps > 1:
+		_show_callout("GO!", UIStyle.GREEN, 240, 1.0, {"great": "GREAT START!", "good": "GOOD START", "early": "TOO EARLY!"}.get(race.start_results.get(me, ""), ""))
+	if not finished and not _final_shown and int(race.info[me].lap) == race.laps and race.laps > 1:
 		_final_shown = true
 		_show_callout("FINAL LAP!", UIStyle.GOLD, 140, 2.0)
 	if finished and not _finish_shown:
 		_finish_shown = true
-		var place := race.standings().find(race.player)
-		_show_callout("FINISH!", UIStyle.GOLD, 180, 2.2, UIStyle.time_text(float(race.info[race.player].finish)) if race.time_trial else "%s PLACE" % "".join(UIStyle.place_parts(place)))
+		var place := race.standings().find(me)
+		_show_callout("FINISH!", UIStyle.GOLD, 180, 2.2, UIStyle.time_text(float(race.info[me].finish)) if race.time_trial else "%s PLACE" % "".join(UIStyle.place_parts(place)))
 	_callout_t -= delta
 	if _callout_t <= 0.0:
 		_callout.modulate.a = move_toward(_callout.modulate.a, 0.0, delta * 4.0)
@@ -557,7 +611,7 @@ func _update_battle_callouts(delta: float) -> void:
 			_show_callout(str(n), [UIStyle.GREEN, UIStyle.GOLD, UIStyle.RED][n - 1], 220, 0.9)
 	elif not _go_shown:
 		_go_shown = true
-		_show_callout("GO!", UIStyle.GREEN, 240, 1.0, {"great": "GREAT START!", "good": "GOOD START", "early": "TOO EARLY!"}.get(race.start_result, ""))
+		_show_callout("GO!", UIStyle.GREEN, 240, 1.0, {"great": "GREAT START!", "good": "GOOD START", "early": "TOO EARLY!"}.get(race.start_results.get(me, ""), ""))
 	_callout_t -= delta
 	if _callout_t <= 0.0:
 		_callout.modulate.a = move_toward(_callout.modulate.a, 0.0, delta * 4.0)
@@ -567,13 +621,13 @@ func _update_battle_callouts(delta: float) -> void:
 func _update_results(order: Array[Kart], finished: bool) -> void:
 	if not finished:
 		return
-	var since: float = race.race_time - float(race.info[race.player].finish)
+	var since: float = race.race_time - race.done_at
 	var show := since >= 2.2
 	if show and not _results.visible:
 		_results.visible = true
 		_results.modulate.a = 0.0
 		create_tween().tween_property(_results, "modulate:a", 1.0, 0.35)
-		for c: Control in [_standings, _drift, _place_box, _lap_box, _map.get_parent() as Control, _item_box, _item_name]:
+		for c: Control in ([_standings, _drift, _place_box, _lap_box, _map.get_parent() as Control, _item_box, _item_name] if role == "" else []):
 			create_tween().tween_property(c, "modulate:a", 0.0, 0.3)
 		if _splits:
 			create_tween().tween_property(_splits.get_parent(), "modulate:a", 0.0, 0.3)
@@ -612,7 +666,7 @@ func _fill_results(order: Array[Kart], animate: bool) -> void:
 			var tw := row.create_tween()
 			tw.tween_interval(0.05 * i)
 			tw.tween_property(row, "modulate:a", 1.0, 0.25)
-	var hint := UIStyle.small_label("Enter / A: race again    Esc / B: change driver", 24, UIStyle.ICE)
+	var hint := UIStyle.small_label("Enter / A: race again    Esc / B: %s" % ("menu" if race.split else "change driver"), 24, UIStyle.ICE)
 	if race.grand_prix:
 		hint.text = "Enter / A: cup standings    Esc / B: quit the cup"
 	elif race.online:
@@ -626,10 +680,11 @@ func _fill_results(order: Array[Kart], animate: bool) -> void:
 
 func _result_row(i: int, k: Kart) -> Control:
 	var def: CharacterDef = k.get_meta("def")
-	var mine := k == race.player
+	var mine := race.is_local(k)
+	var rim: Color = GameSettings.PARTY_COLORS[race.players.find(k)] if mine and race.split else UIStyle.GOLD
 	var row := PanelContainer.new()
-	var fill := Color(1, 0.82, 0.25, 0.22) if mine else (Color(1, 1, 1, 0.06) if i % 2 == 0 else Color(0, 0, 0, 0))
-	var sb := UIStyle.panel_box(UIStyle.GOLD if mine else Color(0, 0, 0, 0), 10, 3 if mine else 0, fill)
+	var fill := Color(rim, 0.22) if mine else (Color(1, 1, 1, 0.06) if i % 2 == 0 else Color(0, 0, 0, 0))
+	var sb := UIStyle.panel_box(rim if mine else Color(0, 0, 0, 0), 10, 3 if mine else 0, fill)
 	sb.shadow_size = 0
 	sb.content_margin_left = 10
 	sb.content_margin_right = 14
@@ -649,7 +704,7 @@ func _result_row(i: int, k: Kart) -> Control:
 	pic.custom_minimum_size = Vector2(40, 40)
 	h.add_child(pic)
 	var who := race.player_name(k)
-	var name_l := UIStyle.small_label(who if who != "" else def.display_name, 27, UIStyle.GOLD if mine else Color.WHITE)
+	var name_l := UIStyle.small_label(who if who != "" else def.display_name, 27, rim if mine else Color.WHITE)
 	name_l.custom_minimum_size.x = 270
 	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(name_l)
@@ -728,7 +783,7 @@ func _last_lap_text() -> String:
 func _fill_trial_results() -> void:
 	for c in _results_box.get_children():
 		c.queue_free()
-	var def: CharacterDef = race.player.get_meta("def")
+	var def: CharacterDef = me.get_meta("def")
 	var logo := UIStyle.logo_label("G-Kart", 96)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_results_box.add_child(logo)
@@ -757,7 +812,7 @@ func _fill_trial_results() -> void:
 	line.color = Color(1, 1, 1, 0.25)
 	line.custom_minimum_size = Vector2(0, 3)
 	_results_box.add_child(line)
-	var total := float(race.info[race.player].finish)
+	var total := float(race.info[me].finish)
 	_results_box.add_child(_trial_row("Total", UIStyle.time_text(total), 44, UIStyle.GOLD, ""))
 	if race.new_records.has("total"):
 		var nr := UIStyle.label("NEW RECORD!", 64, UIStyle.GOLD)

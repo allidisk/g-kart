@@ -93,10 +93,10 @@ func _physics_process(delta: float) -> void:
 			return
 		if _hockey:
 			# The team's last CPUs (never your kart on autopilot) mind the nets, one each.
-			var mates := _hockey.members(_hockey.team(kart)).filter(func(o: Kart) -> bool: return o != _race.player)
+			var mates := _hockey.members(_hockey.team(kart)).filter(func(o: Kart) -> bool: return not _race.is_local(o))
 			var mine := _hockey.nets_of(_hockey.team(kart))
 			var from_end := mates.size() - 1 - mates.find(kart)
-			if kart != _race.player and from_end < mine.size() and mates.size() > mine.size():
+			if not _race.is_local(kart) and from_end < mine.size() and mates.size() > mine.size():
 				role = Role.DEFEND
 				_guard = mine[from_end]
 	if kart.rescue_time > 0.0:   # (knocked out / being put back)

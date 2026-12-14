@@ -150,8 +150,10 @@ func _grab(k: Kart) -> void:
 	k.voice.say("attack")
 	if k.driver:
 		k.driver.express("happy", 1.5)
-	if race.hud and (k == race.player or race.same_team(k, race.player)):
-		race.hud.call("_show_callout", "GOT IT!", side_colors[team(k)], 150, 1.2, "Hold on to %s!" % prize if k == race.player else "%s has %s" % [name_of(k), prize])
+	for p in race.players:
+		var h := race.hud_of(p)
+		if h and (k == p or race.same_team(k, p)):
+			h.call("_show_callout", "GOT IT!", side_colors[team(k)], 150, 1.2, "Hold on to %s!" % prize if k == p else "%s has %s" % [name_of(k), prize])
 	if _log:
 		print("GRAB %6.2f %s  %s" % [race.race_time, (k.get_meta("def") as CharacterDef).id, score_text()])
 
@@ -165,8 +167,8 @@ func hit(k: Kart, by: Kart, harm: bool) -> bool:
 			_drop(dir.normalized())
 		else:   # (online: the host drops it, and tells everyone)
 			Online.send(1, &"loot_hit", [idx(k), dir.normalized()])
-		if race.hud and k == race.player:
-			race.hud.call("_show_callout", "DROPPED IT!", UIStyle.RED, 130, 1.2, "")
+		if race.hud_of(k):
+			race.hud_of(k).call("_show_callout", "DROPPED IT!", UIStyle.RED, 130, 1.2, "")
 	return true
 
 

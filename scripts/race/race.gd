@@ -41,7 +41,16 @@ var difficulty := KartCPU.Difficulty.NORMAL
 var track: Track
 ## Which track (TrackList id).
 var track_id := "rink"
+## You; in split screen, player 1 (`players` has everyone).
 var player: Kart
+## Everyone driving on this machine, player 1 first, and the device each uses.
+var players: Array[Kart] = []
+var devices: Array[int] = []
+## Split screen (2 or more players here).
+var split := false
+var screens: SplitScreen
+## Race time when the last player here finished (state "finished" starts then).
+var done_at := 0.0
 var karts: Array[Kart] = []
 ## Per kart: lap (0 until it first crosses the line), offset along the track,
 ## finish time (-1 = still racing), total progress.
@@ -54,6 +63,8 @@ var _finish_order: Array[Kart] = []
 var _launch := {}
 ## How your start went: "great", "good", "early" or "" (an ordinary start).
 var start_result := ""
+## The same, per player kart.
+var start_results := {}
 ## CPU karts -> [start result, seconds before GO they rev up (-1 = they don't)].
 var _cpu_start := {}
 
@@ -142,6 +153,7 @@ func _ready() -> void:
 	# The grid: [driver, kart build, "me" / "cpu" / "remote" (online: driven on
 	# another machine), online peer id (0 = CPU)].
 	var grid: Array = []
+	_read_party(args)
 	if online:
 		for e: Dictionary in Online.lineup:
 			var peer := int(e.peer)
@@ -149,6 +161,17 @@ func _ready() -> void:
 			if peer == Online.local_id():
 				role = "me"
 			grid.append([Roster.find(str(e.driver)), e.build, role, peer, int(e.get("team", 0))])
+	elif split:
+		# The players (in a random order) sit together in the middle of the grid.
+		for def in Roster.all():
+			if GameSettings.party_index(def.id) < 0:
+				grid.append([def, {}, "cpu", 0])
+		var seats := range(GameSettings.party.size())
+		seats.shuffle()
+		var first := floori((Roster.all().size() - seats.size()) / 2.0)
+		for i: int in seats:
+			var e := GameSettings.party[i]
+			grid.insert(mini(first, grid.size()), [Roster.find(str(e.driver)), e.get("build", {}), "me", 1, i])
 	else:
 		var roster := Roster.all()
 		var want := str(args.get("driver", GameSettings.driver if GameSettings.driver != "" else roster[0].id))
@@ -166,6 +189,13 @@ func _ready() -> void:
 			var b := str(args.build).split(",")
 			my_build = {"body": b[0], "wheels": b[1], "exhaust": b[2]}
 		grid.insert(0 if time_trial else PLAYER_SLOT, [roster[mine], my_build, "me", 1])
+	if split:
+		players.resize(GameSettings.party.size())
+		for e in GameSettings.party:
+			devices.append(int(e.device))
+		if battle:
+			for i in players.size():
+				_reserve_seat(i)
 	for slot in grid.size():
 		var def: CharacterDef = grid[slot][0]
 		var role: String = grid[slot][2]
@@ -177,7 +207,7 @@ func _ready() -> void:
 		add_child(k)
 		if battle:
 			# (Online: the host decided the sides, the same for everyone.)
-			var team: int = grid[slot][4] if online else _battle_team(slot, role == "me", grid.size())
+			var team: int = grid[slot][4] if online else _battle_team(int(grid[slot][4]) if role == "me" and split else (0 if role == "me" else -1), grid.size())
 			team_of[k] = team
 			k.global_transform = track.global_transform * (track.call("battle_spawn", team, _team_count(team) - 1, battle_teams) as Transform3D)
 		else:
@@ -192,7 +222,10 @@ func _ready() -> void:
 			_peer_of[k] = grid[slot][3]
 		var is_player := role == "me"
 		if is_player and not args.has("autopilot"):
-			k.add_child(KartPlayerInput.new())
+			var hands := KartPlayerInput.new()
+			if split:
+				hands.device = devices[int(grid[slot][4])]
+			k.add_child(hands)
 		elif role != "remote":
 			if battle:
 				var bc := BattleCPU.new()
@@ -201,7 +234,12 @@ func _ready() -> void:
 			else:
 				k.add_child(_make_cpu(def.id))
 		if is_player:
-			player = k
+			if split:
+				players[int(grid[slot][4])] = k
+			else:
+				players = [k]
+				devices = [GameInput.ANY]
+				player = k
 			k.voice.loud = true
 		var ka := KartAudio.new()
 		ka.name = "Audio"
@@ -210,6 +248,7 @@ func _ready() -> void:
 		karts.append(k)
 		info[k] = {"lap": 0, "offset": _offset(k), "finish": -1.0, "progress": 0.0}
 
+	player = players[0]
 	for k in karts:
 		for c in k.get_children():
 			if c is KartCPU:
@@ -224,7 +263,7 @@ func _ready() -> void:
 		add_child(top)
 		top.global_transform = Transform3D(Basis.from_euler(Vector3(-PI * 0.5, 0, 0)), Vector3(0, 6, 0))
 		top.current = true
-	else:
+	elif not split:
 		var cam := ChaseCamera.new()
 		cam.target = player
 		cam.force_rear = str(args.get("cam", "")) == "rear"
@@ -271,8 +310,14 @@ func _ready() -> void:
 			var mi := n as MeshInstance3D
 			if (mi.global_transform * mi.get_aabb()).position.y > 6.0:
 				mi.visible = false
+	if split:
+		screens = SplitScreen.new()
+		screens.race = self
+		add_child(screens)
 	hud = RaceHUD.new()
 	hud.race = self
+	if split:
+		hud.role = "board"   # (the views have their own; this one is the results)
 	add_child(hud)
 	hud.visible = not args.has("clip") and not args.has("overhead")
 	if not args.has("clip"):
@@ -315,21 +360,27 @@ func _physics_process(delta: float) -> void:
 	if not battle:
 		_track_progress()
 	_update_jumbotron()
-	var mine: float = info[player].progress
 	for k in karts:
 		for c in k.get_children():
 			if c is KartCPU:
-				c.gap_to_player = float(info[k].progress) - mine
+				# (Split screen: whichever player is nearest.)
+				var gap := INF
+				for p in players:
+					var g := float(info[k].progress) - float(info[p].progress)
+					if absf(g) < absf(gap):
+						gap = g
+				c.gap_to_player = gap
 
 
 func _process(_delta: float) -> void:
 	_watch_hitches()
+	_watch_fps()
 	_test_shot()
 	if state != "finished":
 		return
 	if grand_prix:
 		# On to the cup standings (a test run with --autopilot goes by itself).
-		var since: float = race_time - float(info[player].finish)
+		var since: float = race_time - done_at
 		if (Input.is_action_just_pressed("ui_accept") and since > 2.2) or (_args().has("autopilot") and since > 9.0):
 			_gp_next()
 		elif Input.is_action_just_pressed("ui_cancel") and since > 2.2:
@@ -471,6 +522,9 @@ func _net_peer_left(id: int) -> void:
 
 ## Online: the player's name for a kart a person drives ("" for CPUs, and offline).
 func player_name(k: Kart) -> String:
+	if split:
+		var i := players.find(k)
+		return "P%d %s" % [i + 1, (k.get_meta("def") as CharacterDef).display_name] if i >= 0 else ""
 	var p: int = _peer_of.get(k, 0)
 	if p == 0 or not Online.players.has(p):
 		return ""
@@ -537,6 +591,8 @@ func _launch_all() -> void:
 			k.hold(START_STALL)
 			if k.driver:
 				k.driver.express("shocked", 1.2)
+		if is_local(k):
+			start_results[k] = result
 		if k == player:
 			start_result = result
 		if _args().has("racelog") and result != "":
@@ -594,9 +650,10 @@ func _track_progress() -> void:
 		# Crossing the start line forwards (or backwards, to stop cheating).
 		elif was > length * 0.75 and off < length * 0.25:
 			d.lap += 1
-			if k == player and d.lap >= 2:
-				lap_times.append(race_time - _lap_start)
-				_lap_start = race_time
+			if is_local(k) and d.lap >= 2:
+				if k == player:
+					lap_times.append(race_time - _lap_start)
+					_lap_start = race_time
 				if d.lap < laps:
 					Sfx.ui("lap")
 				elif d.lap == laps:
@@ -655,9 +712,10 @@ func _open_progress(k: Kart, d: Dictionary, off: float) -> void:
 				now = g + 1
 	while d.lap < now:
 		d.lap += 1
-		if k == player and d.lap >= 2:
-			lap_times.append(race_time - _lap_start)
-			_lap_start = race_time
+		if is_local(k) and d.lap >= 2:
+			if k == player:
+				lap_times.append(race_time - _lap_start)
+				_lap_start = race_time
 			if d.lap < laps:
 				Sfx.ui("lap")
 			elif d.lap == laps:
@@ -677,10 +735,14 @@ func _finish(k: Kart, at := -1.0) -> void:
 	k.won = _finish_order.size() < 3 or time_trial   # (top three celebrate)
 	k.finished = true
 	_finish_order.append(k)
+	_order_at = -1
 	if _finish_order.size() == 1:
 		_cheer(1.0)
-	if k == player:
-		state = "finished"
+	if is_local(k):
+		# (Split screen: the race is over once everyone here is home.)
+		if players.all(func(p: Kart) -> bool: return info[p].finish >= 0.0):
+			state = "finished"
+			done_at = race_time if at < 0.0 else at
 		Sfx.ui("finish")
 		if time_trial:
 			# (Autopilot and clip runs are tests: they never save.)
@@ -713,7 +775,7 @@ func _finish(k: Kart, at := -1.0) -> void:
 	# Debug: --quit-on-finish ends the run once you're over the line (or, with
 	# =all, once everyone is).
 	var qf: String = str(_args().get("quit-on-finish", ""))
-	if _args().has("quit-on-finish") and ((qf != "all" and k == player) or _finish_order.size() == karts.size()):
+	if _args().has("quit-on-finish") and ((qf != "all" and state == "finished") or _finish_order.size() == karts.size()):
 		get_tree().quit()
 
 
@@ -724,6 +786,18 @@ func best_lap() -> float:
 
 ## Karts in race order: finishers first (by time), then by distance covered.
 func standings() -> Array[Kart]:
+	# (Asked for many times a frame, by every HUD and map: sorted once a step.)
+	if _order_at != Engine.get_physics_frames() or _order.size() != karts.size():
+		_order = _sort_standings()
+		_order_at = Engine.get_physics_frames()
+	return _order.duplicate()
+
+
+var _order: Array[Kart] = []
+var _order_at := -1
+
+
+func _sort_standings() -> Array[Kart]:
 	var out: Array[Kart] = karts.duplicate()
 	if battle and rules and not rules.score.is_empty():
 		# Battle: by side score, then each kart's own points.
@@ -791,6 +865,29 @@ func _watch_hitches() -> void:
 	if _last_us > 0 and now - _last_us > 50000:
 		print("HITCH %4d ms  t=%6.2f state=%s" % [(now - _last_us) / 1000, race_time, state])
 	_last_us = now
+
+
+## --fpslog: uncap the frame rate and print it every 5 s of racing (average,
+## and the slowest 1% of frames).
+var _fps_us := PackedInt32Array()
+var _fps_last := 0
+func _watch_fps() -> void:
+	if not _args().has("fpslog"):
+		return
+	var now := Time.get_ticks_usec()
+	if _fps_last == 0:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	elif state != "countdown":
+		_fps_us.append(now - _fps_last)
+	_fps_last = now
+	var total := 0
+	for u in _fps_us:
+		total += u
+	if total > 5000000:
+		_fps_us.sort()
+		print("FPS t=%.0f avg=%.0f low=%.0f  players=%d size=%s" % [race_time, _fps_us.size() * 1000000.0 / total, 1000000.0 / _fps_us[int(_fps_us.size() * 0.99)], players.size(), get_window().size])
+		_fps_us.clear()
+		print("  process %.1f ms, physics %.1f ms a tick, draw calls %d, objects %d" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)])
 
 
 func _args() -> Dictionary:
@@ -875,15 +972,56 @@ func same_team(a: Kart, b: Kart) -> bool:
 	return battle and team_of.has(a) and team_of.has(b) and int(team_of[a]) == int(team_of[b])
 
 
-## Battle: which side the next kart joins. You're always on the first
+## Is kart k driven by someone at this machine?
+func is_local(k: Kart) -> bool:
+	return k in players
+
+
+## The HUD that is showing kart k's view (null: nobody here drives it).
+func hud_of(k: Kart) -> RaceHUD:
+	var i := players.find(k)
+	if i < 0:
+		return null
+	if not split:
+		return hud
+	return screens.huds[i] if screens and i < screens.huds.size() else null
+
+
+## Split screen: who is playing. --split=<n> (a test) makes up n players; add
+## --autopilot and CPUs drive them.
+func _read_party(args: Dictionary) -> void:
+	if args.has("split"):
+		GameSettings.party.clear()
+		for i in clampi(int(args.split), 2, GameSettings.MAX_PARTY):
+			GameSettings.party.append({"driver": Roster.all()[i].id, "build": {}, "device": i})
+	split = GameSettings.is_split() and not online and not time_trial and not args.has("clip")
+
+
+## Battle in split screen: players are dealt out over the teams in turn.
+var _reserved := {}   # team -> players still to be placed on it
+
+
+func _player_team(i: int) -> int:
+	return i % battle_teams if battle_teams > 0 else i
+
+
+func _reserve_seat(i: int) -> void:
+	var t := _player_team(i)
+	_reserved[t] = int(_reserved.get(t, 0)) + 1
+
+
+## Battle: which side the next kart joins (me = which player, -1 = a CPU). You're always on the first
 ## (red); everyone else fills the teams in turn, evenly. Free-for-all: every
 ## kart is its own side (you're side 0).
-func _battle_team(_slot: int, me: bool, total: int) -> int:
-	if me:
-		_me_on_team = true
-		return 0
+func _battle_team(me: int, total: int) -> int:
+	if not split and _reserved.is_empty():
+		_reserved[0] = 1
+	if me >= 0:
+		var mine := _player_team(me)
+		_reserved[mine] = int(_reserved[mine]) - 1
+		return mine
 	if battle_teams <= 0:
-		var side := 1
+		var side := maxi(GameSettings.party.size(), 1) if split else 1
 		while side in team_of.values():
 			side += 1
 		return side
@@ -896,16 +1034,13 @@ func _battle_team(_slot: int, me: bool, total: int) -> int:
 	for t in battle_teams:
 		order.append((t + 1) % battle_teams)
 	for t: int in order:
-		# (Red keeps a place for you until you're on it.)
-		var cap: int = ceili(total / float(battle_teams)) - (1 if t == 0 and not _me_on_team else 0)
+		# (A team keeps a place for each of its players until they're on it.)
+		var cap: int = ceili(total / float(battle_teams)) - int(_reserved.get(t, 0))
 		if counts[t] >= cap:
 			continue
 		if best < 0 or counts[t] < counts[best]:
 			best = t
 	return maxi(best, 0)
-
-
-var _me_on_team := false
 
 
 func _team_count(team: int) -> int:

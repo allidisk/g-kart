@@ -103,3 +103,65 @@ func _exit_tree() -> void:
 
 func _on_joy_connection(d: int, connected: bool) -> void:
 	print("[input] controller %d %s: %s" % [d, "connected" if connected else "unplugged", Input.get_joy_name(d)])
+
+
+# --- One player's device (split screen) ---------------------------------------------
+
+## Which device a player uses: ANY (one player: everything at once), KEYBOARD,
+## or a controller's number (0 and up).
+const ANY := -1
+const KEYBOARD := -2
+## The menus' buttons, for reading one device at a time (join screen).
+const PAD_MENU := {
+	"up": [JOY_BUTTON_DPAD_UP, JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_BUTTON_DPAD_DOWN, JOY_AXIS_LEFT_Y, 1.0],
+	"left": [JOY_BUTTON_DPAD_LEFT, JOY_AXIS_LEFT_X, -1.0], "right": [JOY_BUTTON_DPAD_RIGHT, JOY_AXIS_LEFT_X, 1.0],
+	"accept": [JOY_BUTTON_A], "start": [JOY_BUTTON_START], "cancel": [JOY_BUTTON_B], "extra": [JOY_BUTTON_Y], "extra2": [JOY_BUTTON_X],
+}
+const KEY_MENU := {
+	"up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
+	"accept": [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE], "start": [], "cancel": [KEY_ESCAPE, KEY_BACKSPACE], "extra": [KEY_Q], "extra2": [],
+}
+
+
+## How far `action` is pressed (0..1) on one device.
+func strength(action: String, device := ANY) -> float:
+	if device == ANY:
+		return Input.get_action_strength(action)
+	if device == KEYBOARD:
+		for key: Key in KEYS.get(action, []):
+			if Input.is_physical_key_pressed(key):
+				return 1.0
+		return 0.0
+	for b: JoyButton in BUTTONS.get(action, []):
+		if Input.is_joy_button_pressed(device, b):
+			return 1.0
+	if AXES.has(action):
+		var v := Input.get_joy_axis(device, AXES[action][0]) * float(AXES[action][1])
+		return clampf((v - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
+	return 0.0
+
+
+func pressed(action: String, device := ANY) -> bool:
+	return strength(action, device) > 0.0
+
+
+## The menu buttons held down on one device now: {"left": true, ...}.
+func menu_state(device: int) -> Dictionary:
+	var out := {}
+	for what: String in PAD_MENU:
+		var on := false
+		if device == KEYBOARD:
+			for key: Key in KEY_MENU[what]:
+				on = on or Input.is_physical_key_pressed(key)
+		else:
+			var m: Array = PAD_MENU[what]
+			on = Input.is_joy_button_pressed(device, m[0])
+			if m.size() > 1:
+				on = on or Input.get_joy_axis(device, m[1]) * float(m[2]) > 0.55
+		out[what] = on
+	return out
+
+
+## What to call a device on screen.
+func device_name(device: int) -> String:
+	return "Keyboard" if device == KEYBOARD else "Controller %d" % (device + 1)
