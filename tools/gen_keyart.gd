@@ -1,10 +1,10 @@
-extends SceneTree
+extends Node
 ## Renders title-screen key art: every driver staged in their own action pose
 ## (camera angle, kart tilt, drift sparks / boost flames, expression), to
 ## ui/keyart/<id>.png with a transparent background. These are posed shots
 ## for the title screen, not gameplay screenshots.
 ## Needs a renderer, so run it windowed (not --headless):
-##   godot --path . --script res://tools/gen_keyart.gd [-- --only=<id>]
+##   godot --path . res://tools/gen_keyart.tscn -- --noupdate [--only=<id>]
 
 const SIZE := Vector2i(1024, 1024)
 const OUT_DIR := "res://ui/keyart"
@@ -38,10 +38,24 @@ const POSES := {
 	"contestant": {"act": "drift", "tier": 2, "cam": [-32, -4, 0.9], "tilt": [0.1, 0.03, 0.0], "expr": "excited", "steer": -0.8},
 	# Unhurried and pleased with himself: easy little drift.
 	"helbob": {"act": "drift", "tier": 1, "cam": [30, 8, 1.0], "tilt": [-0.06, 0.0, 0.0], "expr": "smug", "steer": 0.5},
+	# Little and quick: spinning the cart round a bend.
+	"kip": {"act": "drift", "tier": 2, "cam": [30, -4, 0.78], "tilt": [-0.1, 0.04, 0.0], "expr": "happy", "steer": 0.7},
+	# Serene and enormous: sailing through the air on the star, hair streaming.
+	"robin": {"act": "air", "cam": [-28, -8, 0.72], "tilt": [0.08, 0.2, 0.1], "expr": "neutral", "steer": -0.3},
+	# On the job: flat out in a straight line.
+	"swat": {"act": "boost", "cam": [-32, -8, 0.8], "tilt": [0.03, 0.08, 0.0], "expr": "determined", "steer": 0.1},
+	# Blade first.
+	"construction": {"act": "drift", "tier": 3, "cam": [34, -3, 0.8], "tilt": [-0.08, 0.02, 0.0], "expr": "determined", "steer": 0.8},
+	"jojo": {"act": "drift", "tier": 3, "cam": [-32, -4, 0.8], "tilt": [0.08, -0.02, 0.0], "expr": "happy", "steer": -0.7},
+	"nai": {"act": "air", "cam": [28, -8, 0.74], "tilt": [0.1, -0.18, -0.12], "expr": "happy", "steer": 0.2},
+	# Eyes on the road.
+	"twan": {"act": "boost", "cam": [-22, -6, 0.84], "tilt": [0.02, 0.05, 0.0], "expr": "determined", "steer": 0.0},
+	"hendrix": {"act": "drift", "tier": 1, "cam": [26, -10, 0.76], "tilt": [-0.06, 0.02, 0.0], "expr": "smug", "steer": 0.6},
+	"elec": {"act": "air", "cam": [-26, -6, 0.84], "tilt": [0.05, 0.12, 0.06], "expr": "neutral", "steer": -0.1},
 }
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
@@ -52,7 +66,7 @@ func _initialize() -> void:
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_8X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	root.add_child(vp)
+	add_child(vp)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -84,7 +98,7 @@ func _initialize() -> void:
 		vp.add_child(k)
 		k.set_physics_process(false)
 		for i in 3:
-			await process_frame   # let drivers finish setting up
+			await get_tree().process_frame   # let drivers finish setting up
 		var act: String = pose.act
 		var tier: int = pose.get("tier", 0)
 		var steer: float = pose.steer
@@ -114,16 +128,16 @@ func _initialize() -> void:
 			k.body.animate(steer, speed, dt)
 			k.driver.drive(state, dt)
 			_aim(cam, k, key, rim, pose)
-			await process_frame
+			await get_tree().process_frame
 		_aim(cam, k, key, rim, pose)
 		for i in 2:
-			await process_frame
+			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		vp.get_texture().get_image().save_png(OUT_DIR + "/" + def.id + ".png")
 		print("keyart ", def.id)
 		k.queue_free()
-		await process_frame
-	quit()
+		await get_tree().process_frame
+	get_tree().quit()
 
 
 ## Frames the kart and driver from the pose's angle.

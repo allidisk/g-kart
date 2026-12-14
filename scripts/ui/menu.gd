@@ -14,7 +14,7 @@ extends Node3D
 ## Command-line options (after --): --screen=mode|track|select  --cup=<id> (track screen: that cup's tracks)  --mode=<id> (highlight that mode)  --pick=<id> (start on
 ## that character)  --confirm (pick straight away, for testing).
 
-const COLS := 4
+const COLS := 6
 const DIFFICULTIES := ["easy", "normal", "hard"]
 const DIFF_NAMES := {"easy": "Easy", "normal": "Normal", "hard": "Hard"}
 const STATS := [["Speed", "speed"], ["Acceleration", "acceleration"], ["Handling", "handling"], ["Weight", "weight"], ["Mini-Turbo", "turbo"]]
@@ -97,6 +97,8 @@ var _select: Control
 var _select_head: Label
 var _diff_card: Control
 var _stage_frame: Control
+var _lock: Label           # over the turntable: what opens a locked driver
+var _unlock_label: Label   # races until the next unlock
 ## Kart build screen.
 var _build_ui: Control
 var _build_head: Label
@@ -128,10 +130,11 @@ func _ready() -> void:
 	_roster = Roster.all()
 	var want := str(args.get("pick", GameSettings.driver))
 	for i in _roster.size():
-		if _roster[i].id == want:
+		if _roster[i].id == want and _open(i):
 			_sel = i
 	for d in _roster:
-		_art_order.append(d.id)
+		if Unlocks.is_open("driver", d.id):   # (no spoilers on the title)
+			_art_order.append(d.id)
 	_art_order.shuffle()
 	if args.has("mode"):   # (debug: open on that mode's screens)
 		GameSettings.mode = str(args.mode)
@@ -168,8 +171,14 @@ func _ready() -> void:
 		_show_track(true)
 	else:
 		_show_title()
+	if args.has("hover"):   # (debug: --hover=<id> highlights a driver, locked or not)
+		for i in _roster.size():
+			if _roster[i].id == str(args.hover):
+				_move_to(i)
 	if args.has("confirm"):
 		_confirm.call_deferred()
+	if not Unlocks.news().is_empty():
+		_open_unlocks()
 
 
 # --- The arena behind it all -------------------------------------------------------
@@ -401,13 +410,13 @@ func _make_select() -> void:
 	var grid := GridContainer.new()
 	grid.columns = COLS
 	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
 	grid.position = Vector2(48, 112)
 	_select.add_child(grid)
 	for i in _roster.size():
 		var def := _roster[i]
 		var tile := PanelContainer.new()
-		tile.custom_minimum_size = Vector2(132, 132)
+		tile.custom_minimum_size = Vector2(83, 101)
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
 		var pic := TextureRect.new()
 		pic.texture = UIStyle.portrait(def.id)
@@ -416,6 +425,13 @@ func _make_select() -> void:
 		pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pic.texture and pic.texture.get_width() <= 64 else CanvasItem.TEXTURE_FILTER_LINEAR
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tile.add_child(pic)
+		if not _open(i):   # a dark outline until it's unlocked
+			pic.modulate = Color(0.02, 0.02, 0.08, 0.85)
+			var q := UIStyle.num_label("?", 56, Color(1, 1, 1, 0.85))
+			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tile.add_child(q)
 		tile.mouse_entered.connect(func() -> void:
 			if _screen == "select":
 				_move_to(i))
@@ -453,6 +469,16 @@ func _make_select() -> void:
 	_stage.transparent_bg = true
 	_stage.msaa_3d = Viewport.MSAA_4X
 	holder.add_child(_stage)
+	_lock = UIStyle.small_label("", 40, Color.WHITE)
+	_lock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	frame.add_child(_lock)
+	_unlock_label = UIStyle.small_label("", 26, UIStyle.GOLD)
+	_unlock_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_unlock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_unlock_label.size = Vector2(500, 40)
+	_unlock_label.position = Vector2(-548, 42)
+	_select.add_child(_unlock_label)
 	_build_stage()
 	# Name and stats under the turntable.
 	var info := UIStyle.panel(Color(1, 1, 1, 0.9), 22)
@@ -635,7 +661,7 @@ func _handle_build_input() -> void:
 ## Next / previous part in the highlighted slot.
 func _cycle_part(step: int) -> void:
 	var slot: String = KartParts.SLOTS[_slot_sel]
-	var ids: Array = KartParts.table(slot).keys()
+	var ids: Array = Unlocks.parts(slot)
 	var i := ids.find(_build[slot])
 	_build[slot] = ids[posmod(i + step, ids.size())]
 	_refresh_build(true)
@@ -1330,6 +1356,24 @@ func _open_update() -> void:
 	_ui.add_child(panel)
 
 
+## Something new was unlocked: show it over whatever screen this is.
+func _open_unlocks() -> void:
+	var back := _screen
+	_screen = "unlock"
+	var panel := UnlockPanel.new()
+	panel.closed.connect(func() -> void:
+		_screen = back
+		_title_idle = 0.0
+		_swallow_accept = true
+		_wait_release = true)
+	_ui.add_child(panel)
+
+
+## Can roster entry `i` be picked (see Unlocks)?
+func _open(i: int) -> bool:
+	return Unlocks.is_open("driver", _roster[i].id)
+
+
 func _show_title() -> void:
 	_screen = "title"
 	_title.visible = true
@@ -1410,13 +1454,18 @@ func _refresh(new_driver: bool) -> void:
 			Color(0.22, 0.24, 0.55, 0.95) if on else UIStyle.PANEL)
 		_tiles[i].add_theme_stylebox_override("panel", sb)
 		_tiles[i].z_index = 1 if on else 0
-	_name_label.text = def.display_name
+	var open := _open(_sel)
+	var wait := Unlocks.races_until("driver", def.id)
+	_name_label.text = def.display_name if open else "???"
+	_lock.text = "" if open else "Locked\nFinish %d more race%s to unlock" % [wait, "" if wait == 1 else "s"]
+	var soon := Unlocks.until_next()
+	_unlock_label.text = "" if soon == 0 else "Next unlock: %d more race%s" % [soon, "" if soon == 1 else "s"]
 	for s in STATS.size():
 		var val: int = def.get(STATS[s][1])
 		for j in 5:
 			var sb := StyleBoxFlat.new()
 			sb.set_corner_radius_all(6)
-			sb.bg_color = def.kart_paint.lightened(0.15) if j < val else Color(1, 1, 1, 0.12)
+			sb.bg_color = def.kart_paint.lightened(0.15) if j < val and open else Color(1, 1, 1, 0.12)
 			sb.border_color = UIStyle.NAVY
 			sb.set_border_width_all(2)
 			(_stat_pips[s][j] as Panel).add_theme_stylebox_override("panel", sb)
@@ -1472,13 +1521,13 @@ func _build_stage() -> void:
 ## Show the driver on the turntable, popping up as they arrive.
 func _play_preview(_id: String) -> void:
 	for i in _stage_karts.size():
-		_stage_karts[i].visible = i == _sel
+		_stage_karts[i].visible = i == _sel and _open(i)
 	var k := _stage_karts[_sel]
 	k.scale = Vector3.ONE * 0.6
 	create_tween().tween_property(k, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_idle_t = 0.0
 	_hop = true
-	if _screen == "select":
+	if _screen == "select" and _open(_sel):
 		k.voice.say("hello")
 
 
@@ -1507,6 +1556,10 @@ func _animate_stage(delta: float) -> void:
 ## Driver picked: on to building their kart.
 func _confirm() -> void:
 	if _screen != "select":
+		return
+	if not _open(_sel):
+		Sfx.ui("ui_error")
+		UIStyle.pop(_lock, 1.12)
 		return
 	Sfx.ui("ui_ok")
 	GameSettings.driver = _roster[_sel].id

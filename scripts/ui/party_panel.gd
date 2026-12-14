@@ -36,7 +36,7 @@ var _warn_btns: Array[PanelContainer] = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_roster = Roster.all()
+	_roster = Roster.open()
 	var head := UIStyle.small_label("Split screen  -  Who's playing?", 44, Color.WHITE)
 	head.position = Vector2(48, 24)
 	add_child(head)
@@ -215,7 +215,7 @@ func _change(s: Dictionary, step: int) -> void:
 		s.pick = _next_free(int(s.pick), step)
 		_default_build(s)
 		return
-	var ids: Array = KartParts.table(what).keys()
+	var ids := Unlocks.parts(what)
 	s.build[what] = ids[posmod(ids.find(s.build[what]) + step, ids.size())]
 
 

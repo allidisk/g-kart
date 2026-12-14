@@ -163,18 +163,18 @@ func _ready() -> void:
 			grid.append([Roster.find(str(e.driver)), e.build, role, peer, int(e.get("team", 0))])
 	elif split:
 		# The players (in a random order) sit together in the middle of the grid.
-		for def in Roster.all():
+		for def in _field(GameSettings.party.map(func(e: Dictionary) -> String: return str(e.driver))):
 			if GameSettings.party_index(def.id) < 0:
 				grid.append([def, {}, "cpu", 0])
 		var seats := range(GameSettings.party.size())
 		seats.shuffle()
-		var first := floori((Roster.all().size() - seats.size()) / 2.0)
+		var first := floori((Roster.GRID - seats.size()) / 2.0)
 		for i: int in seats:
 			var e := GameSettings.party[i]
 			grid.insert(mini(first, grid.size()), [Roster.find(str(e.driver)), e.get("build", {}), "me", 1, i])
 	else:
-		var roster := Roster.all()
-		var want := str(args.get("driver", GameSettings.driver if GameSettings.driver != "" else roster[0].id))
+		var want := Roster.find(str(args.get("driver", GameSettings.driver))).id
+		var roster := _field([want])
 		var mine := 0
 		for i in roster.size():
 			if roster[i].id == want:
@@ -743,6 +743,7 @@ func _finish(k: Kart, at := -1.0) -> void:
 		if players.all(func(p: Kart) -> bool: return info[p].finish >= 0.0):
 			state = "finished"
 			done_at = race_time if at < 0.0 else at
+			count_race()
 		Sfx.ui("finish")
 		if time_trial:
 			# (Autopilot and clip runs are tests: they never save.)
@@ -995,6 +996,30 @@ func _read_party(args: Dictionary) -> void:
 		for i in clampi(int(args.split), 2, GameSettings.MAX_PARTY):
 			GameSettings.party.append({"driver": Roster.all()[i].id, "build": {}, "device": i})
 	split = GameSettings.is_split() and not online and not time_trial and not args.has("clip")
+
+
+## Who's in this race: the players and their rivals (a cup keeps the same ones).
+func _field(who: Array) -> Array[CharacterDef]:
+	if grand_prix and not GrandPrix.field.is_empty() and who.all(func(id: String) -> bool: return id in GrandPrix.field):
+		return Roster.all().filter(func(d: CharacterDef) -> bool: return d.id in GrandPrix.field)
+	var out := Roster.field(who)
+	if grand_prix:
+		GrandPrix.field.assign(out.map(func(d: CharacterDef) -> String: return d.id))
+	return out
+
+
+## A race or battle finished by someone here: it counts towards the next
+## unlock (tests on autopilot don't, unless --countraces).
+func count_race() -> void:
+	if not unlocked.is_empty() or _counted or (_args().has("autopilot") and not _args().has("countraces")):
+		return
+	_counted = true
+	unlocked = Unlocks.race_done()
+
+
+## What this race unlocked ({} = nothing), for the results.
+var unlocked := {}
+var _counted := false
 
 
 ## Battle in split screen: players are dealt out over the teams in turn.

@@ -29,6 +29,13 @@ const BODIES := {
 	"seed_rocket": {"name": "Seed Rocket", "desc": "The crew's little seed-pod rocket, laid on its side. Fast, a bit floaty.", "stats": [1, 0, -1, -1, 1], "tail": 0.2},
 	"clicker": {"name": "Big Button", "desc": "The giant red clicker on wheels. Snappy and light.", "stats": [0, 1, 0, -2, 1]},
 	"sofa": {"name": "Sofa", "desc": "Comfy and heavy. Corners like furniture.", "stats": [0, 0, -2, 2, 0], "tail": 0.12},
+	# Unlocked by finishing races (see Unlocks).
+	"lantern_cart": {"name": "Lantern Cart", "desc": "A shepherd's hay cart, lantern lit. Steers sweetly, never in a rush.", "stats": [-1, 1, 1, -1, 0], "tail": 0.2},
+	"school_bus": {"name": "School Bus", "desc": "Once it's rolling, nobody's late. Getting it rolling is the trouble.", "stats": [2, -2, -1, 1, 0], "tail": 0.3},
+	"bulldozer": {"name": "Bulldozer", "desc": "Blade down, everyone else out of the way. The heaviest of the lot.", "stats": [-1, 0, -2, 3, 0], "tail": 0.16},
+	"dump_truck": {"name": "Dump Truck", "desc": "A bed full of dirt swings the back out: huge mini-turbos.", "stats": [0, -1, -1, 1, 1], "tail": 0.52},
+	"armoured": {"name": "Armoured Truck", "desc": "Plated all round. Quick on the straights, slow out of the gate.", "stats": [1, -2, 0, 2, -1], "tail": 0.26},
+	"leap_star": {"name": "Leap Star", "desc": "Ride a star. Fast, floaty, and its mini-turbos are out of this world.", "stats": [1, 0, -1, -2, 2], "tail": 0.04},
 }
 
 const WHEELS := {
@@ -69,6 +76,15 @@ const SIGNATURE := {
 	"tingot": {"body": "clicker", "wheels": "tokens", "exhaust": "confetti"},
 	"contestant": {"body": "clicker", "wheels": "tokens", "exhaust": "twin"},
 	"helbob": {"body": "bumper", "wheels": "tokens", "exhaust": "confetti"},
+	"kip": {"body": "lantern_cart", "wheels": "seeds", "exhaust": "muffler"},
+	"construction": {"body": "bulldozer", "wheels": "monster", "exhaust": "twin"},
+	"swat": {"body": "armoured", "wheels": "standard", "exhaust": "goal_horn"},
+	"robin": {"body": "leap_star", "wheels": "bubbles", "exhaust": "rocket"},
+	"jojo": {"body": "hot_rod", "wheels": "slicks", "exhaust": "boombox"},
+	"nai": {"body": "classic", "wheels": "bubbles", "exhaust": "confetti"},
+	"twan": {"body": "clicker", "wheels": "standard", "exhaust": "rocket"},
+	"hendrix": {"body": "bumper", "wheels": "casters", "exhaust": "goal_horn"},
+	"elec": {"body": "sofa", "wheels": "tokens", "exhaust": "muffler"},
 }
 const DEFAULT := {"body": "classic", "wheels": "standard", "exhaust": "twin"}
 const SLOTS := ["body", "wheels", "exhaust"]
@@ -353,6 +369,197 @@ static func build_body(id: String, c: Node3D, m: Dictionary) -> void:
 			# A throw pillow, slightly squashed.
 			var pillow := Toon.add(c, Toon.soft_box(Vector3(0.3, 0.3, 0.1), 3.0), _c(Color("ffd23f"), 0.1), _xf(Vector3(0.32, 0.66, 0.5), Vector3(-0.3, 0.2, 0.15)), "Pillow")
 			pillow.scale = Vector3(1.0, 0.9, 1.0)
+		"lantern_cart":
+			# Kip's and Robin's shepherding: a little wooden hay cart with round
+			# wooden sides, straw and a rolled fleece aboard, a brass bell on the
+			# nose, and a warm lantern swinging from a crook at the back.
+			var wood := _c(Color("a8713f"), 0.0)
+			var dark_wood := _c(Color("74492a"), 0.0)
+			var straw := _c(Color("eec75a"), 0.0)
+			var brass := Toon.mat(Color("f0b93a"), 3.0, 1.0, 0.1)
+			Toon.add(c, Toon.box(Vector3(0.96, 0.08, 1.9)), dark_wood, _xf(Vector3(0, 0.26, 0.02)), "Deck")
+			for side: float in [-1.0, 1.0]:
+				# Two planks a side with a painted top rail, on stubby posts.
+				for i in 2:
+					Toon.add(c, Toon.soft_box(Vector3(0.06, 0.12, 1.9), 8.0), wood, _xf(Vector3(side * (0.47 + i * 0.025), 0.36 + i * 0.14, 0.02), Vector3(0, 0, -side * 0.16)), "Plank")
+				Toon.add(c, Toon.soft_box(Vector3(0.09, 0.07, 1.98), 6.0), p, _xf(Vector3(side * 0.53, 0.6, 0.02)), "Rail")
+				for z: float in [-0.84, -0.2, 0.9]:
+					Toon.add(c, Toon.box(Vector3(0.08, 0.42, 0.08)), dark_wood, _xf(Vector3(side * 0.53, 0.42, z), Vector3(0, 0, -side * 0.12)), "Post")
+			# Front board: three planks, the bell on a peg.
+			for i in 3:
+				Toon.add(c, Toon.soft_box(Vector3(1.0, 0.13, 0.07), 8.0), wood, _xf(Vector3(0, 0.33 + i * 0.145, -0.97 - i * 0.025), Vector3(0.14, 0, 0)), "Front")
+			Toon.add(c, Toon.tube(0.1, 0.17, 0.2, 16), brass, _xf(Vector3(0, 0.42, -1.13)), "Bell")
+			Toon.add(c, Toon.ball(0.1, 8, 14), brass, _xf(Vector3(0, 0.52, -1.13)), "BellTop")
+			Toon.add(c, Toon.ball(0.045, 8, 10), dark_wood, _xf(Vector3(0, 0.31, -1.13)), "Clapper")
+			# Straw heaped in the nose and behind the seat.
+			for at: Array in [[Vector3(0, 0.44, -0.68), Vector3(1.55, 0.62, 0.95)], [Vector3(0, 0.46, 0.84), Vector3(1.5, 0.75, 0.6)]]:
+				var heap := Toon.add(c, Toon.ball(0.28, 10, 18), straw, _xf(at[0]), "Straw")
+				heap.scale = at[1]
+			for i in 14:
+				var front := i < 8
+				Toon.add(c, Toon.box(Vector3(0.016, 0.2, 0.016)), straw, _xf(
+					Vector3(-0.36 + fmod(i * 0.31, 0.74), 0.6, (-0.78 + fmod(i * 0.17, 0.26)) if front else (0.78 + fmod(i * 0.13, 0.16))),
+					Vector3(sin(i * 2.1) * 0.8, 0, cos(i * 1.7) * 0.9)), "Stalk")
+			# A rolled fleece tied on behind.
+			for i in 5:
+				Toon.add(c, Toon.ball(0.13, 8, 12), _c(Color("fbf6ea"), 0.0), _xf(Vector3(-0.3 + i * 0.12, 0.7 + 0.025 * (i % 2), 0.9)), "Fleece")
+			# The crook and its lantern.
+			var crook := PackedVector3Array([Vector3(0.44, 0.25, 0.9), Vector3(0.45, 0.9, 0.93), Vector3(0.45, 1.5, 0.95)])
+			for i in 9:
+				var a := PI * (i + 1) / 9.0
+				crook.append(Vector3(0.45, 1.5 + sin(a) * 0.17, 0.95 + (1.0 - cos(a)) * 0.17))
+			var radii: Array = []
+			for q in crook:
+				radii.append(0.032)
+			Toon.add(c, Toon.sweep(crook, radii, 10), dark_wood, Transform3D.IDENTITY, "Crook")
+			var hang: Vector3 = crook[-1]
+			Toon.add(c, Toon.tube(0.01, 0.01, 0.12, 6), d, _xf(hang + Vector3(0, -0.06, 0)), "Link")
+			for y: float in [-0.12, -0.36]:
+				Toon.add(c, Toon.box(Vector3(0.19, 0.035, 0.19)), d, _xf(hang + Vector3(0, y, 0)), "Frame")
+			Toon.add(c, Toon.ball(0.1, 10, 16), Toon.mat(Color("ffd27a"), 2.0, 0.2, 1.0), _xf(hang + Vector3(0, -0.24, 0)), "Glow")
+		"leap_star":
+			# The Leap Star: a huge plump golden star, glowing, lying flat so you
+			# ride it point first. A painted star cradles underneath.
+			var gold := Toon.mat(Color("ffc933"), 3.0, 0.25, 0.2, 0.4)
+			var flat := Basis(Vector3.RIGHT, -PI * 0.5)   # (its top point leads the way)
+			Toon.add(c, SoftToon.star(1.32, 0.68, 0.22), gold, Transform3D(flat, Vector3(0, 0.42, 0.08)), "Star")
+			var cream := Toon.mat(Color("ffe27a"), 2.0, 0.3, 0.3, 0.4)
+			Toon.add(c, SoftToon.star(0.98, 0.5, 0.24), cream, Transform3D(flat, Vector3(0, 0.45, 0.08)), "Inner")
+			Toon.add(c, Toon.soft_box(Vector3(0.6, 0.22, 0.4), 5.0), gold, _xf(Vector3(0, 0.54, 0.76)), "Tail")
+			Toon.add(c, SoftToon.star(1.18, 0.6, 0.2), p, Transform3D(flat, Vector3(0, 0.29, 0.08)), "Under")
+			# Twinkles on the points.
+			var shine := Toon.mat(Color("fff6cf"), 0.0, 0.2, 1.0)
+			for i in 5:
+				var a := PI / 2.0 + TAU * i / 5.0
+				var at := Vector3(cos(a) * 1.1, 0.5, 0.08 - sin(a) * 1.1)
+				for r: float in [0.0, PI * 0.5]:
+					var tw := Toon.add(c, Toon.ball(0.075, 6, 8), shine, _xf(at, Vector3(0, a, r)), "Twinkle")
+					tw.scale = Vector3(0.22, 1.5, 0.22)
+			# Two starry eyes of light up front, for headlights.
+			for side: float in [-1.0, 1.0]:
+				Toon.add(c, SoftToon.star(0.1, 0.045, 0.03), shine, _xf(Vector3(side * 0.15, 0.555, -0.78), Vector3(-0.9, 0, 0)), "Light")
+		"bulldozer":
+			# A building-site bulldozer: big scooped blade on two rams, louvred
+			# engine box, stack, warning stripes and a ripper claw behind.
+			var yellow := _c(Color("f7b718"), 0.4)
+			var black := _c(Color("24252b"), 0.3)
+			var steel := _c(Color("c3cad6"), 0.8)
+			Toon.add(c, Toon.soft_box(Vector3(0.94, 0.34, 1.7), 8.0), yellow, _xf(Vector3(0, 0.4, 0.1)), "Frame")
+			Toon.add(c, Toon.soft_box(Vector3(0.64, 0.32, 0.6), 8.0), yellow, _xf(Vector3(0, 0.56, -0.56)), "Hood")
+			for i in 3:
+				Toon.add(c, Toon.box(Vector3(0.48, 0.03, 0.03)), black, _xf(Vector3(0, 0.5 + i * 0.07, -0.87)), "Louvre")
+			for side: float in [-1.0, 1.0]:
+				Toon.add(c, Toon.box(Vector3(0.03, 0.12, 1.5)), p, _xf(Vector3(side * 0.48, 0.42, 0.12)), "Stripe")
+				# Push arms and hydraulic rams to the blade.
+				Toon.add(c, Toon.box(Vector3(0.08, 0.1, 0.5)), black, _xf(Vector3(side * 0.34, 0.3, -0.98)), "Arm")
+				Toon.add(c, Toon.tube(0.028, 0.028, 0.5, 8), steel, _xf(Vector3(side * 0.24, 0.56, -1.0), Vector3(PI * 0.5 - 0.3, 0, 0)), "Ram")
+				Toon.add(c, Toon.tube(0.07, 0.07, 0.04, 14), _c(Color("fff4c0"), 0.4, 0.9), _xf(Vector3(side * 0.22, 0.74, -0.83), Vector3(PI * 0.5, 0, 0)), "Lamp")
+			# The blade: four angled strips make the scoop, steel lip below.
+			for s: Array in [[0.2, -1.36, 0.45], [0.35, -1.3, 0.12], [0.5, -1.29, -0.12], [0.64, -1.33, -0.42]]:
+				Toon.add(c, Toon.box(Vector3(1.5, 0.17, 0.06)), yellow, _xf(Vector3(0, s[0], s[1]), Vector3(s[2], 0, 0)), "Blade")
+			Toon.add(c, Toon.box(Vector3(1.54, 0.07, 0.1)), steel, _xf(Vector3(0, 0.12, -1.4), Vector3(0.5, 0, 0)), "Lip")
+			for side: float in [-1.0, 1.0]:
+				Toon.add(c, Toon.soft_box(Vector3(0.06, 0.6, 0.2), 8.0), black, _xf(Vector3(side * 0.76, 0.42, -1.34)), "BladeEnd")
+			for i in 5:   # hazard stripes along the top of the blade
+				Toon.add(c, Toon.box(Vector3(0.12, 0.17, 0.02)), black, _xf(Vector3(-0.56 + i * 0.28, 0.64, -1.375), Vector3(-0.42, 0, 0.45)), "Hazard")
+			Toon.add(c, Toon.tube(0.035, 0.035, 0.42, 10), black, _xf(Vector3(0.23, 0.88, -0.5)), "Stack")
+			Toon.add(c, Toon.soft_box(Vector3(0.84, 0.34, 0.34), 8.0), yellow, _xf(Vector3(0, 0.62, 0.82)), "Tank")
+			Toon.add(c, Toon.ball(0.07, 8, 12), _c(Color("ff9a1a"), 0.6, 0.8), _xf(Vector3(-0.28, 0.84, 0.82)), "Beacon")
+			for x: float in [-0.3, 0.3]:   # ripper claws (either side of the exhaust)
+				Toon.add(c, Toon.box(Vector3(0.07, 0.34, 0.08)), black, _xf(Vector3(x, 0.26, 1.06), Vector3(0.35, 0, 0)), "Claw")
+		"armoured":
+			# A tactical van cut down to kart size: slab sides, sloped bonnet,
+			# barred headlights, ram bar, light bar and a spare wheel.
+			var plate := _c(Color("3d4653"), 0.25)
+			var deep := _c(Color("262c36"), 0.25)
+			var black := _c(Color("15171c"), 0.3)
+			Toon.add(c, Toon.soft_box(Vector3(1.06, 0.4, 1.86), 12.0), plate, _xf(Vector3(0, 0.42, 0.06)), "Hull")
+			Toon.add(c, Toon.soft_box(Vector3(0.92, 0.2, 0.62), 12.0), plate, _xf(Vector3(0, 0.6, -0.56), Vector3(-0.16, 0, 0)), "Bonnet")
+			for side: float in [-1.0, 1.0]:
+				# High sides beside the driver, with bolts and a vision slit.
+				Toon.add(c, Toon.soft_box(Vector3(0.08, 0.3, 1.02), 12.0), deep, _xf(Vector3(side * 0.5, 0.68, 0.46), Vector3(0, 0, side * 0.12)), "Side")
+				Toon.add(c, Toon.box(Vector3(0.03, 0.06, 0.5)), black, _xf(Vector3(side * 0.55, 0.73, 0.4), Vector3(0, 0, side * 0.12)), "Slit")
+				Toon.add(c, Toon.box(Vector3(0.03, 0.1, 1.6)), p, _xf(Vector3(side * 0.54, 0.4, 0.06)), "Stripe")
+				for i in 4:
+					Toon.add(c, Toon.ball(0.025, 6, 8), m.metal, _xf(Vector3(side * 0.545, 0.54, -0.1 + i * 0.3)), "Bolt")
+				Toon.add(c, Toon.tube(0.09, 0.09, 0.05, 16), _c(Color("fff4c0"), 0.4, 0.9), _xf(Vector3(side * 0.34, 0.5, -0.9), Vector3(PI * 0.5, 0, 0)), "Headlight")
+				for dx: float in [-0.04, 0.04]:
+					Toon.add(c, Toon.box(Vector3(0.02, 0.2, 0.02)), black, _xf(Vector3(side * 0.34 + dx, 0.5, -0.95)), "Guard")
+				# Ram bar uprights.
+				Toon.add(c, Toon.box(Vector3(0.07, 0.4, 0.08)), black, _xf(Vector3(side * 0.16, 0.38, -1.06)), "RamPost")
+				Toon.add(c, Toon.tube(0.03, 0.03, 0.46, 8), black, _xf(Vector3(side * 0.42, 0.92, 0.86)), "BarPost")
+			for y: float in [0.24, 0.54]:
+				Toon.add(c, Toon.tube(0.045, 0.045, 1.06 if y < 0.4 else 0.56, 10), black, _xf(Vector3(0, y, -1.1), Vector3(0, 0, PI * 0.5)), "RamBar")
+			Toon.add(c, Toon.soft_box(Vector3(0.96, 0.4, 0.3), 12.0), plate, _xf(Vector3(0, 0.62, 0.88)), "Rear")
+			Toon.add(c, Toon.soft_box(Vector3(0.94, 0.07, 0.16), 8.0), black, _xf(Vector3(0, 1.15, 0.86)), "Bar")
+			for side: float in [-1.0, 1.0]:
+				Toon.add(c, Toon.soft_box(Vector3(0.34, 0.1, 0.13), 8.0), _c(Color("ff4040") if side < 0 else Color("4da0ff"), 0.6, 0.9), _xf(Vector3(side * 0.25, 1.22, 0.86)), "Light")
+			Toon.add(c, Toon.tube(0.17, 0.17, 0.12, 18), black, _xf(Vector3(-0.28, 0.66, 1.08), Vector3(PI * 0.5, 0, 0)), "Spare")
+			Toon.add(c, Toon.tube(0.07, 0.07, 0.13, 12), m.metal, _xf(Vector3(-0.28, 0.66, 1.09), Vector3(PI * 0.5, 0, 0)), "SpareHub")
+		"dump_truck":
+			# A dump truck: square yellow cab nose and a tipped bed heaped with
+			# dirt right behind the driver.
+			var yellow := _c(Color("ffc21f"), 0.4)
+			var black := _c(Color("24252b"), 0.3)
+			var dirt := _c(Color("7d5433"), 0.0)
+			Toon.add(c, Toon.soft_box(Vector3(0.92, 0.26, 1.9), 8.0), black, _xf(Vector3(0, 0.32, 0.06)), "Frame")
+			Toon.add(c, Toon.soft_box(Vector3(1.0, 0.36, 0.56), 8.0), yellow, _xf(Vector3(0, 0.52, -0.66)), "Nose")
+			Toon.add(c, Toon.box(Vector3(0.46, 0.2, 0.04)), black, _xf(Vector3(0, 0.52, -0.94)), "Grille")
+			for i in 3:
+				Toon.add(c, Toon.box(Vector3(0.42, 0.025, 0.05)), m.chrome, _xf(Vector3(0, 0.46 + i * 0.06, -0.95)), "Slat")
+			for side: float in [-1.0, 1.0]:
+				Toon.add(c, Toon.tube(0.08, 0.08, 0.05, 16), _c(Color("fff4c0"), 0.4, 0.9), _xf(Vector3(side * 0.36, 0.54, -0.94), Vector3(PI * 0.5, 0, 0)), "Headlight")
+				Toon.add(c, Toon.soft_box(Vector3(0.14, 0.2, 0.9), 8.0), yellow, _xf(Vector3(side * 0.46, 0.46, 0.04)), "Sill")
+				Toon.add(c, Toon.box(Vector3(0.03, 0.08, 0.86)), p, _xf(Vector3(side * 0.54, 0.47, 0.04)), "Stripe")
+			Toon.add(c, Toon.soft_box(Vector3(1.14, 0.14, 0.16), 6.0), black, _xf(Vector3(0, 0.25, -0.98)), "Bumper")
+			# The bed, tipped back a little on its ram.
+			var bed := Node3D.new()
+			bed.name = "Bed"
+			bed.position = Vector3(0, 0.62, 1.0)
+			bed.rotation.x = 0.2
+			c.add_child(bed)
+			Toon.add(bed, Toon.box(Vector3(1.12, 0.06, 0.72)), yellow, _xf(Vector3(0, 0, 0)), "Floor")
+			Toon.add(bed, Toon.box(Vector3(1.12, 0.4, 0.06)), yellow, _xf(Vector3(0, 0.2, -0.36), Vector3(-0.15, 0, 0)), "Headboard")
+			Toon.add(bed, Toon.box(Vector3(1.12, 0.26, 0.05)), yellow, _xf(Vector3(0, 0.13, 0.36), Vector3(0.2, 0, 0)), "Tailgate")
+			for side: float in [-1.0, 1.0]:
+				Toon.add(bed, Toon.box(Vector3(0.05, 0.34, 0.74)), yellow, _xf(Vector3(side * 0.57, 0.16, 0), Vector3(0, 0, -side * 0.1)), "Side")
+				for z: float in [-0.2, 0.1]:
+					Toon.add(bed, Toon.box(Vector3(0.04, 0.3, 0.05)), black, _xf(Vector3(side * 0.6, 0.15, z), Vector3(0, 0, -side * 0.1)), "Rib")
+			var heap := Toon.add(bed, Toon.ball(0.4, 10, 14), dirt, _xf(Vector3(0, 0.24, 0)), "Dirt")
+			heap.scale = Vector3(1.32, 0.62, 0.84)
+			for i in 7:
+				Toon.add(bed, Toon.ball(0.07 + 0.02 * (i % 3), 5, 7), _c(Color("94683f") if i % 2 else Color("6b4629"), 0.0), _xf(Vector3(-0.4 + fmod(i * 0.29, 0.8), 0.4 - 0.1 * absf(sin(i * 1.3)), -0.16 + fmod(i * 0.19, 0.34))), "Clod")
+			Toon.add(c, Toon.tube(0.05, 0.05, 0.34, 10), m.chrome, _xf(Vector3(0, 0.46, 0.78), Vector3(0.3, 0, 0)), "Ram")
+		"school_bus":
+			# The yellow school bus off the streets of Arena Cards: long bonnet,
+			# black rub rails, a row of windows in the back half, stop sign out.
+			var yellow := _c(Color("ffb910"), 0.5)
+			var black := _c(Color("1d1e24"), 0.3)
+			var glass := _c(Color("8fd0ee"), 0.9, 0.1)
+			Toon.add(c, Toon.soft_box(Vector3(1.02, 0.36, 1.9), 10.0), yellow, _xf(Vector3(0, 0.42, 0.06)), "Body")
+			Toon.add(c, Toon.soft_box(Vector3(0.76, 0.24, 0.56), 6.0), yellow, _xf(Vector3(0, 0.62, -0.68)), "Bonnet")
+			Toon.add(c, Toon.box(Vector3(0.5, 0.22, 0.04)), black, _xf(Vector3(0, 0.56, -0.95)), "Grille")
+			for i in 4:
+				Toon.add(c, Toon.box(Vector3(0.03, 0.2, 0.05)), m.chrome, _xf(Vector3(-0.18 + i * 0.12, 0.56, -0.96)), "Bar")
+			for side: float in [-1.0, 1.0]:
+				Toon.add(c, Toon.tube(0.085, 0.085, 0.05, 16), _c(Color("fff4c0"), 0.4, 0.9), _xf(Vector3(side * 0.39, 0.52, -0.9), Vector3(PI * 0.5, 0, 0)), "Headlight")
+				for y: float in [0.34, 0.5]:
+					Toon.add(c, Toon.box(Vector3(0.03, 0.035, 1.7)), black, _xf(Vector3(side * 0.515, y, 0.08)), "RubRail")
+				Toon.add(c, Toon.box(Vector3(0.03, 0.07, 1.6)), p, _xf(Vector3(side * 0.515, 0.42, 0.08)), "Stripe")
+			Toon.add(c, Toon.soft_box(Vector3(1.14, 0.13, 0.14), 6.0), black, _xf(Vector3(0, 0.25, -0.98)), "Bumper")
+			# The back half still has its roof and windows.
+			Toon.add(c, Toon.soft_box(Vector3(1.0, 0.56, 0.56), 8.0), yellow, _xf(Vector3(0, 0.82, 0.92)), "Cabin")
+			Toon.add(c, Toon.soft_box(Vector3(1.02, 0.1, 0.6), 4.0), _c(Color("fff6e0"), 0.3), _xf(Vector3(0, 1.1, 0.92)), "Roof")
+			for side: float in [-1.0, 1.0]:
+				for z: float in [0.79, 1.04]:
+					Toon.add(c, Toon.soft_box(Vector3(0.03, 0.2, 0.19), 8.0), glass, _xf(Vector3(side * 0.5, 0.9, z)), "Window")
+				Toon.add(c, Toon.soft_box(Vector3(0.28, 0.2, 0.03), 8.0), glass, _xf(Vector3(side * 0.22, 0.9, 1.2)), "RearWindow")
+				Toon.add(c, Toon.ball(0.045, 8, 12), _c(Color("ff3b30"), 0.5, 0.9), _xf(Vector3(side * 0.38, 1.06, 1.18)), "Flasher")
+			# STOP sign on its arm, kerb side.
+			Toon.add(c, Toon.box(Vector3(0.2, 0.025, 0.025)), black, _xf(Vector3(-0.6, 0.72, 0.62)), "SignArm")
+			Toon.add(c, Toon.tube(0.135, 0.135, 0.03, 8), _c(Color("ffffff"), 0.1), _xf(Vector3(-0.78, 0.72, 0.62), Vector3(PI * 0.5, PI / 8.0, 0)), "SignRim")
+			Toon.add(c, Toon.tube(0.115, 0.115, 0.036, 8), _c(Color("e0262c"), 0.2), _xf(Vector3(-0.78, 0.72, 0.62), Vector3(PI * 0.5, PI / 8.0, 0)), "Sign")
+			Toon.add(c, Toon.box(Vector3(0.14, 0.035, 0.042)), _c(Color("ffffff"), 0.1), _xf(Vector3(-0.78, 0.72, 0.62)), "SignBar")
 		_:  # classic
 			Toon.add(c, Toon.soft_box(Vector3(0.92, 0.3, 1.7), 5.0), p, _xf(Vector3(0, 0.34, 0)), "Tub")
 			Toon.add(c, Toon.soft_box(Vector3(0.7, 0.26, 0.62), 4.0), p, _xf(Vector3(0, 0.46, -0.56), Vector3(-0.22, 0, 0)), "Nose")

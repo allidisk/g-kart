@@ -358,7 +358,7 @@ func _show_players() -> void:
 		_players.add_child(panel)
 		_player_rows[pid] = panel
 	if _layout != "vote":
-		var cpus := Roster.all().size() - Online.players.size()
+		var cpus := Roster.GRID - Online.players.size()
 		if cpus > 0:
 			_players.add_child(UIStyle.small_label("+ %d CPU racers" % cpus, 22, UIStyle.ICE))
 

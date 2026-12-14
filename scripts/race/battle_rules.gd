@@ -349,6 +349,7 @@ func _end(t: int) -> void:
 		Online.send(0, &"bend", [t, _score_list(), _point_list_net()])
 	winner = t
 	race.state = "finished"
+	race.count_race()
 	Sfx.ui("finish")
 	race.call("_cheer", 1.0)
 	_on_end()

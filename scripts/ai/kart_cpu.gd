@@ -28,6 +28,18 @@ const PERSONALITIES := {
 	"tingot": {"skill": 0.76, "aggression": 0.6, "drift": 0.85, "bias": 0.5},
 	"contestant": {"skill": 0.6, "aggression": 0.5, "drift": 0.55, "bias": 0.0},
 	"helbob": {"skill": 0.5, "aggression": 0.3, "drift": 0.4, "bias": -0.5},
+	"kip": {"skill": 0.72, "aggression": 0.25, "drift": 0.9, "bias": -0.3},
+	"construction": {"skill": 0.55, "aggression": 0.75, "drift": 0.4, "bias": 0.6},
+	"swat": {"skill": 0.8, "aggression": 0.7, "drift": 0.5, "bias": 0.0, "quirk": "inside"},
+	"robin": {"skill": 0.82, "aggression": 0.2, "drift": 0.95, "bias": 0.0},
+	"jojo": {"skill": 0.7, "aggression": 0.5, "drift": 0.95, "bias": -0.4},
+	"nai": {"skill": 0.66, "aggression": 0.25, "drift": 0.7, "bias": 0.4},
+	# Never lets up, always going for the kart in front.
+	"twan": {"skill": 0.9, "aggression": 0.9, "drift": 0.6, "bias": 0.0},
+	# Gets in your way on purpose.
+	"hendrix": {"skill": 0.7, "aggression": 0.35, "drift": 0.6, "bias": 0.0, "quirk": "block"},
+	# Just out for a drive.
+	"elec": {"skill": 0.5, "aggression": 0.1, "drift": 0.5, "bias": 0.3, "quirk": "lazy"},
 }
 ## [top speed scale, skill scale, catch-up boost, ease-off when ahead, mistake rate]
 const LEVELS := {
@@ -522,6 +534,13 @@ func _avoid_traffic(delta: float) -> void:
 				side = -signf(bend)              # inside of a left bend is left (-)
 		want = side * lerpf(3.2, 4.2, _aggr)
 		break
+	if _quirk == "block" and is_zero_approx(want):   # nobody to pass: sit in front of whoever is right behind
+		var near := 14.0
+		for o: Kart in others:
+			var back := -(o.global_position - kart.global_position).dot(fwd)
+			if o != kart and back > 2.0 and back < near:
+				near = back
+				want = clampf(_shift + line.lateral(_i, o.global_position) - me, -3.0, 3.0)
 	if _quirk == "inside":
 		var b := line.bend(_i, 0.0, 30.0)
 		if absf(b) > 0.4:

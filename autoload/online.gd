@@ -522,16 +522,17 @@ func back_to_lobby() -> void:
 ## driver of their own (two picking the same one: the later gets the next
 ## free driver), CPUs filling the other places with whoever's left.
 func _make_lineup() -> Array:
-	var roster := Roster.all()
+	var roster := Roster.open()   # (the host's: CPUs and stand-ins come from these)
+	roster.shuffle()
 	var ids: Array = players.keys()
 	ids.sort()
 	var taken := {}
 	var humans: Array = []
 	for pid: int in ids:
 		var p: Dictionary = players[pid]
-		var d := str(p.driver)
+		var d := Roster.find(str(p.driver)).id
 		var build: Dictionary = p.build
-		if taken.has(d) or Roster.find(d) == null:
+		if taken.has(d):
 			for c in roster:
 				if not taken.has(c.id):
 					d = c.id
@@ -544,7 +545,7 @@ func _make_lineup() -> Array:
 		if not taken.has(c.id):
 			cpus.append({"driver": c.id, "build": {}, "peer": 0})
 	var grid: Array = []
-	grid.resize(roster.size())
+	grid.resize(Roster.GRID)
 	for i in humans.size():
 		grid[HUMAN_SLOTS[i]] = humans[i]
 	for i in grid.size():

@@ -7,7 +7,8 @@ extends SceneTree
 ##   Project Seedling- the Captain's paper card art
 ##   Project Echo    - the 3D render inside a glossy Frutiger Aero bubble
 ##   Tingot Clicker  - the 3D render turned into chunky pixel art
-##   Share Simulator - the 3D render as it is (its own game is 3D)
+##   Share Simulator, Small Round World, Arena Cards
+##                   - the 3D render as it is (their own games are 3D)
 ## Run after tools/gen_portraits.gd (which writes the 3D renders to
 ## ui/portraits_raw/):
 ##   godot --headless --path . --script res://tools/style_portraits.gd
@@ -19,7 +20,7 @@ const OUT := "res://ui/portraits/%s.png"
 const BINGIT := ["orange_guy", "blue_guy", "drakos", "gobby"]
 const HOP := ["hop", "binn"]
 const PIXEL := ["tingot", "helbob", "contestant"]
-const PLAIN := ["share_dude"]
+const PLAIN := ["share_dude", "kip", "robin", "swat", "construction", "jojo", "nai", "twan", "hendrix", "elec"]
 
 
 func _init() -> void:

@@ -29,6 +29,9 @@ const SOUNDS := {
 	# Ramp-trick sounds.
 	"trick_buzzer": [["voices/contestant/click.wav"], 0.0, 0.03],
 	"trick_ding": [["voices/contestant/pickup.wav"], -3.0, 0.0],
+	"dev_hearts": [["voices/devs/glass_001.ogg", "voices/devs/glass_004.ogg"], -2.0, 0.06],
+	"dev_pound": [["voices/devs/impactWood_medium_000.ogg", "voices/devs/impactWood_medium_001.ogg", "voices/devs/impactWood_medium_002.ogg"], -2.0, 0.06],
+	"dev_clap": [["voices/devs/impactGeneric_light_000.ogg", "voices/devs/impactGeneric_light_001.ogg", "voices/devs/impactGeneric_light_002.ogg"], 0.0, 0.04],
 	"boost": [[K + "digital/phaserUp1.ogg", K + "digital/phaserUp3.ogg"], -6.0, 0.05],
 	"wall": [[K + "impact/impactPlate_light_000.ogg", K + "impact/impactPlate_light_001.ogg", K + "impact/impactPlate_light_002.ogg", K + "impact/impactPlate_medium_000.ogg", K + "impact/impactPlate_medium_001.ogg"], -4.0, 0.08],
 	"kart_hit": [[K + "impact/impactPunch_medium_000.ogg", K + "impact/impactPunch_medium_001.ogg", K + "impact/impactPunch_medium_002.ogg"], -5.0, 0.08],

@@ -1,9 +1,9 @@
-extends SceneTree
+extends Node
 ## Renders a head-and-shoulders portrait of every driver, sat in their kart,
 ## to ui/portraits_raw/<id>.png (transparent background) for the HUD and menus.
 ## Frames each character automatically from the bounds of their model.
 ## Needs a renderer, so run it windowed (not --headless):
-##   godot --path . --script res://tools/gen_portraits.gd [-- --only=<id>]
+##   godot --path . res://tools/gen_portraits.tscn -- --noupdate [--only=<id>]
 
 const SIZE := Vector2i(256, 256)
 const OUT_DIR := "res://ui/portraits_raw"
@@ -17,10 +17,23 @@ const TWEAKS := {
 	"drakos": [1.12, 0.14, 0.0],
 	"contestant": [1.1, 0.0, 0.0],
 	"tingot": [1.15, -0.12, 0.0, "neutral"],
+	"kip": [1.2, -0.02, -0.08],
+	"robin": [0.85, -0.2, 0.12, "neutral"],
+	"swat": [0.6, 0.17, 0.0],
+	"construction": [0.6, 0.17, 0.0],
+	"jojo": [0.86, 0.0, 0.0, "happy"],
+	"nai": [0.72, 0.08, 0.0, "happy"],
+	"twan": [0.78, 0.1, 0.0, "smug"],
+	"hendrix": [0.78, 0.1, 0.0, "smug"],
+	"elec": [0.78, 0.1, 0.0, "neutral"],
 }
 
 
-func _initialize() -> void:
+## Drawn in a plain kart, so their own one doesn't crowd the picture.
+const PLAIN_KART := ["kip", "robin", "swat", "construction", "jojo", "nai", "twan", "hendrix", "elec"]
+
+
+func _ready() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
@@ -31,7 +44,7 @@ func _initialize() -> void:
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	root.add_child(vp)
+	add_child(vp)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -53,13 +66,13 @@ func _initialize() -> void:
 		if only != "" and def.id != only:
 			continue
 		var k := Kart.new()
-		k.setup(def)
+		k.setup(def, KartParts.DEFAULT if def.id in PLAIN_KART else {})
 		vp.add_child(k)
 		k.set_physics_process(false)
 		# Run the driver's animation for a moment so everything (eyes riding
 		# on the body, poses) settles into place.
 		for i in 3:
-			await process_frame   # let drivers finish setting up (Share Dude's skeleton)
+			await get_tree().process_frame   # let drivers finish setting up (Share Dude's skeleton)
 		var state := {"steer": 0.0, "throttle": 1.0, "speed_ratio": 0.6, "drifting": false, "drift_dir": 0,
 			"drift_tier": 0, "boosting": false, "airborne": false, "spinning": false, "events": []}
 		var tw: Array = TWEAKS.get(def.id, [1.0, 0.0, 0.0])
@@ -68,7 +81,7 @@ func _initialize() -> void:
 		for i in 40:
 			k.body.animate(0.0, 6.0, 1.0 / 30.0)
 			k.driver.drive(state, 1.0 / 30.0)
-			await process_frame
+			await get_tree().process_frame
 		# Frame the top part of the driver (head and shoulders).
 		var box := _bounds(k.driver)
 		var top := box.end.y
@@ -80,14 +93,14 @@ func _initialize() -> void:
 		cam.position = centre + Vector3(0.45, 0.12, -1.0).normalized() * dist
 		cam.look_at(centre, Vector3.UP)
 		for i in 3:
-			await process_frame
+			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var img := vp.get_texture().get_image()
 		img.save_png(OUT_DIR + "/" + def.id + ".png")
 		print("portrait ", def.id, "  driver height ", snappedf(h, 0.01))
 		k.queue_free()
-		await process_frame
-	quit()
+		await get_tree().process_frame
+	get_tree().quit()
 
 
 func _bounds(n: Node) -> AABB:

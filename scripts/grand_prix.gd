@@ -24,6 +24,8 @@ static var race_i := 0
 static var player := ""
 ## Character id -> total points.
 static var points := {}
+## Everyone racing in this cup: character ids, the same for every race of it.
+static var field: Array[String] = []
 ## Character id -> points from the race just run.
 static var gained := {}
 ## Character id -> place (0-based) in the race just run.
@@ -45,6 +47,7 @@ static func start(id: String) -> void:
 	active = true
 	race_i = 0
 	points.clear()
+	field.clear()
 	gained.clear()
 	placed.clear()
 	before.clear()

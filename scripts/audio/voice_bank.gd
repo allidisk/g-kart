@@ -74,6 +74,55 @@ const VOICES := {
 		"hit": [["contestant/hurt.wav", 2.0]], "bump": [["contestant/hurt.wav", -3.0]],
 		"attack": [["contestant/win.wav", 2.0]], "boost": [["contestant/pickup.wav", 2.0]],
 		"win": [["contestant/flawless.wav", 2.0]], "lose": [["contestant/fail.wav", 2.0]]}},
+	# --- Small Round World: Kip never speaks, so it's all moves and chimes ---
+	"kip": {"pitch": 1.0, "sfx": {
+		"hello": [["kip/coin.wav", -2.0]], "select": [["kip/charged.wav", -1.0]],
+		"hit": [["kip/impactPunch_medium_000.ogg", 1.0]], "bump": [["kip/impactSoft_medium_000.ogg", 1.0], ["kip/impactSoft_medium_001.ogg", 1.0]],
+		"attack": [["kip/coin.wav", -1.0]], "boost": [["kip/spin.wav", -1.0]],
+		"win": [["kip/heart.wav", 1.0]], "lose": [["kip/out_of_lives.wav", -2.0]]}},
+	# Robin: the lantern and the chime their words appear with, and falling stars.
+	"robin": {"pitch": 1.0, "sfx": {
+		"hello": [["robin/herder.wav", -2.0]], "select": [["robin/lantern.wav", -2.0]],
+		"hit": [["robin/star_hit.wav", 0.0]], "bump": [["robin/star_land.wav", -4.0]],
+		"attack": [["robin/star_piece_1.wav", 0.0], ["robin/star_piece_2.wav", 0.0]], "boost": [["robin/shooting_star.wav", -8.0]],
+		"win": [["robin/heart.wav", 1.0]], "lose": [["robin/out_of_lives.wav", -3.0]]}},
+	# --- Arena Cards: its knocks, thuds and round stings, never a gun ---
+	"swat": {"pitch": 0.92, "sfx": {
+		"hello": [["arena/grapple_0.ogg", 0.0]], "select": [["arena/round_start.ogg", 0.0]],
+		"hit": [["arena/hurt_0.ogg", 2.0], ["arena/hurt_1.ogg", 2.0]], "bump": [["arena/impact_0.ogg", 1.0], ["arena/impact_1.ogg", 1.0]],
+		"attack": [["arena/kill.ogg", 1.0]], "boost": [["arena/grapple_1.ogg", 1.0]],
+		"win": [["arena/round_win.ogg", 1.0]], "lose": [["arena/round_lose.ogg", 1.0]]}},
+	"construction": {"pitch": 1.06, "sfx": {
+		"hello": [["arena/impact_2.ogg", 0.0]], "select": [["arena/pick.ogg", 2.0]],
+		"hit": [["arena/hurt_2.ogg", 2.0], ["arena/hurt_3.ogg", 2.0], ["arena/hurt_4.ogg", 2.0]], "bump": [["arena/land_0.ogg", 1.0], ["arena/land_1.ogg", 1.0]],
+		"attack": [["arena/impact_3.ogg", 2.0]], "boost": [["arena/hit_0.ogg", 1.0], ["arena/hit_1.ogg", 1.0]],
+		"win": [["arena/round_win.ogg", 1.0]], "lose": [["arena/round_lose.ogg", 1.0]]}},
+	# --- The devs: plain sounds (CC0 Kenney) until they record something ---
+	"jojo": {"pitch": 1.0, "sfx": {
+		"hello": [["devs/pluck_001.ogg", 0.0], ["devs/pluck_002.ogg", 0.0]], "select": [["devs/powerUp2.ogg", -4.0]],
+		"hit": [["devs/impactPunch_medium_000.ogg", 2.0]], "bump": [["devs/impactSoft_medium_000.ogg", 2.0]],
+		"attack": [["devs/threeTone1.ogg", -3.0]], "boost": [["devs/powerUp7.ogg", -5.0]],
+		"win": [["devs/confirmation_002.ogg", 1.0]], "lose": [["devs/minimize_006.ogg", 0.0]]}},
+	"nai": {"pitch": 1.3, "sfx": {
+		"hello": [["devs/glass_001.ogg", 0.0], ["devs/glass_004.ogg", 0.0]], "select": [["devs/confirmation_004.ogg", 1.0]],
+		"hit": [["devs/impactPunch_medium_001.ogg", 1.0]], "bump": [["devs/impactSoft_medium_001.ogg", 2.0]],
+		"attack": [["devs/confirmation_001.ogg", 0.0]], "boost": [["devs/powerUp11.ogg", -5.0]],
+		"win": [["devs/confirmation_004.ogg", 1.0]], "lose": [["devs/question_004.ogg", 0.0]]}},
+	"twan": {"pitch": 0.85, "sfx": {
+		"hello": [["devs/impactWood_medium_000.ogg", 0.0]], "select": [["devs/impactWood_medium_001.ogg", 3.0]],
+		"hit": [["devs/impactPunch_medium_002.ogg", 3.0]], "bump": [["devs/impactPunch_medium_000.ogg", 0.0]],
+		"attack": [["devs/twoTone2.ogg", -4.0]], "boost": [["devs/phaserUp5.ogg", -6.0]],
+		"win": [["devs/confirmation_003.ogg", 1.0]], "lose": [["devs/error_004.ogg", 0.0]]}},
+	"hendrix": {"pitch": 0.95, "sfx": {
+		"hello": [["devs/question_001.ogg", 0.0]], "select": [["devs/question_003.ogg", 0.0]],
+		"hit": [["devs/impactSoft_medium_002.ogg", 3.0]], "bump": [["devs/impactSoft_medium_000.ogg", 2.0]],
+		"attack": [["devs/question_001.ogg", 2.0]], "boost": [["devs/pepSound3.ogg", -5.0]],
+		"win": [["devs/question_003.ogg", 1.0]], "lose": [["devs/bong_001.ogg", 0.0]]}},
+	"elec": {"pitch": 0.8, "sfx": {
+		"hello": [["devs/select_002.ogg", 1.0]], "select": [["devs/maximize_006.ogg", 0.0]],
+		"hit": [["devs/impactSoft_medium_001.ogg", 3.0]], "bump": [["devs/impactSoft_medium_002.ogg", 1.0]],
+		"attack": [["devs/select_006.ogg", 1.0]], "boost": [["devs/maximize_006.ogg", 0.0]],
+		"win": [["devs/confirmation_001.ogg", 1.0]], "lose": [["devs/select_002.ogg", 0.0]]}},
 }
 
 const DIR := "res://audio/voices/"

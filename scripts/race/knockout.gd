@@ -133,6 +133,8 @@ func _knock_out(k: Kart, by: Kart) -> void:
 		award(by, 1.0)
 		by.voice.say("attack")
 		if by.driver:
+			by.driver.gloat()
+		if by.driver:
 			by.driver.express("happy", 2.0)
 	# Back somewhere away from rivals.
 	k.spawn_transform = _quiet_spawn(k)

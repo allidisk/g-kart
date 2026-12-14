@@ -221,6 +221,11 @@ func kart() -> Kart:
 	return n as Kart
 
 
+## Your item got someone. Override for a reaction.
+func gloat() -> void:
+	pass
+
+
 ## Say something in the driver's own voice (see CharacterVoice).
 func say(event: String) -> void:
 	var k := kart()

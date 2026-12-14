@@ -529,6 +529,8 @@ func net_pop(i: int) -> void:
 func _gloat(by: Kart, victim: Kart) -> void:
 	if by and by != victim and by.voice:
 		by.voice.say("attack")
+		if by.driver:
+			by.driver.gloat()
 
 
 func _bubble_gone(k: Kart) -> void:

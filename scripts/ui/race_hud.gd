@@ -654,6 +654,10 @@ func _fill_results(order: Array[Kart], animate: bool) -> void:
 		title.text = "%s  -  RACE %d OF %d" % [str(GrandPrix.cup_info().name).to_upper(), GrandPrix.race_i + 1, GrandPrix.race_count()]
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_results_box.add_child(title)
+	if not race.unlocked.is_empty():
+		var won := UIStyle.small_label("Unlocked:  %s!" % Unlocks.text_of(race.unlocked), 28, UIStyle.GOLD)
+		won.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_results_box.add_child(won)
 	var spacer := Control.new()
 	spacer.custom_minimum_size.y = 6
 	_results_box.add_child(spacer)

@@ -3,6 +3,9 @@ extends RefCounted
 ## Every playable character. Stats are 1-5 (speed, acceleration, handling,
 ## weight, mini-turbo) and still to be balanced.
 
+## Karts in a race.
+const GRID := 12
+
 
 static func all() -> Array[CharacterDef]:
 	var out: Array[CharacterDef] = []
@@ -30,7 +33,42 @@ static func all() -> Array[CharacterDef]:
 		"res://characters/contestant/contestant_driver.gd", Color("1aa3b8"), Color("5a3a22"), 3, 3, 3, 3, 3))
 	out.append(_def("helbob", "Helbob", "Tingot Clicker",
 		"res://characters/helbob/helbob_driver.gd", Color("5ad19c"), Color("2b2f3a"), 2, 3, 3, 4, 4))
+	# The four you unlock by finishing races (see Unlocks).
+	out.append(_def("kip", "Kip", "Small Round World",
+		"res://characters/kip/kip_driver.gd", Color("e8694a"), Color("f2cf74"), 2, 4, 5, 1, 3))
+	out.append(_def("construction", "Construction", "Arena Cards",
+		"res://characters/construction/construction_driver.gd", Color("f2a81e"), Color("33343a"), 3, 2, 2, 5, 3))
+	out.append(_def("swat", "Swat", "Arena Cards",
+		"res://characters/swat/swat_driver.gd", Color("4d5f7a"), Color("1b1e26"), 4, 3, 3, 4, 1))
+	out.append(_def("robin", "Robin", "Small Round World",
+		"res://characters/robin/robin_driver.gd", Color("6d5bd6"), Color("35295e"), 4, 1, 3, 3, 5))
+	# The people who make the games (characters/devs): unlocked last.
+	out.append(_def("jojo", "Jojo", "G-Block Games",
+		"res://characters/devs/jojo_driver.gd", Color("4a4fd0"), Color("2a2b33"), 4, 5, 1, 2, 5))
+	out.append(_def("nai", "Nai", "G-Block Games",
+		"res://characters/devs/nai_driver.gd", Color("ff6fb5"), Color("7a2355"), 5, 4, 2, 1, 2))
+	out.append(_def("twan", "Twan", "G-Block Games",
+		"res://characters/devs/twan_driver.gd", Color("2f8a55"), Color("c4571f"), 2, 2, 5, 4, 3))
+	out.append(_def("hendrix", "Hendrix", "G-Block Games",
+		"res://characters/devs/hendrix_driver.gd", Color("b5cc3a"), Color("3d4030"), 5, 3, 3, 3, 4))
+	out.append(_def("elec", "Elec", "G-Block Games",
+		"res://characters/devs/elec_driver.gd", Color("d8262c"), Color("22222a"), 3, 2, 4, 3, 2))
 	return out
+
+
+## The ones this player can pick (see Unlocks).
+static func open() -> Array[CharacterDef]:
+	return all().filter(func(d: CharacterDef) -> bool: return Unlocks.is_open("driver", d.id))
+
+
+## Who races: `who` (the players, always in) plus CPU rivals picked at random
+## from the open drivers, GRID in all. In roster order.
+static func field(who: Array) -> Array[CharacterDef]:
+	var rivals := open().map(func(d: CharacterDef) -> String: return d.id)
+	rivals = rivals.filter(func(id: String) -> bool: return not id in who)
+	rivals.shuffle()
+	var ids: Array = who + rivals.slice(0, maxi(GRID - who.size(), 0))
+	return all().filter(func(d: CharacterDef) -> bool: return d.id in ids)
 
 
 static func find(id: String) -> CharacterDef:

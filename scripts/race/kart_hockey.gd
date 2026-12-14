@@ -255,6 +255,7 @@ func _goal(pk: HockeyPuck, net: int, scorer: Kart = null) -> void:
 	if by and not own:
 		by.voice.say("attack")
 		if by.driver:
+			by.driver.gloat()
 			by.driver.express("happy", 2.0)
 		for k in members(nt):
 			if k.driver:

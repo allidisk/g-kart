@@ -19,20 +19,25 @@ const LINE := 5     # navy outline outside it
 const NAVY := Color("1b1b40")
 ## How much of the render (from the top of the silhouette) is "the face", as
 ## a share of the image: [height share, extra zoom]. Default fits most.
-const CROP := {"helbob": 0.8, "tingot": 0.75, "share_dude": 0.7, "aero_guard": 0.5}
+const CROP := {"helbob": 0.8, "tingot": 0.75, "share_dude": 0.7, "aero_guard": 0.5,
+	"kip": 0.9, "robin": 0.55, "swat": 0.55, "construction": 0.55,
+	"jojo": 0.92, "nai": 0.85, "twan": 0.68, "hendrix": 0.78, "elec": 0.68}
 
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://ui/map_icons"))
-	for def in Roster.all():
-		var img := Image.load_from_file(ProjectSettings.globalize_path(RAW % def.id))
+	for file in DirAccess.get_files_at("res://ui/portraits_raw"):
+		if not file.ends_with(".png"):
+			continue
+		var id := file.get_basename()
+		var img := Image.load_from_file(ProjectSettings.globalize_path(RAW % id))
 		if img == null:
-			push_error("no render for " + def.id)
+			push_error("no render for " + id)
 			continue
 		img.convert(Image.FORMAT_RGBA8)
-		var out := _icon(img, float(CROP.get(def.id, 0.68)))
-		out.save_png(OUT % def.id)
-		print("icon ", def.id)
+		var out := _icon(img, float(CROP.get(id, 0.68)))
+		out.save_png(OUT % id)
+		print("icon ", id)
 	quit()
 
 
