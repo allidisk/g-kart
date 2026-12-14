@@ -73,6 +73,7 @@ func _init() -> void:
 	wall_height = 1.2
 	fall_limit = 3.0
 	stray_limit = 42.0
+	edge_limit = 0.5   # (the books, the bed, the laundry slope: no way up from the side)
 	for n: Array in PTS:
 		corners.append(Vector2(float(n[0]), float(n[1])) * S)
 		heights.append(float(n[2]) * S)
@@ -219,6 +220,14 @@ func mitre(i: int, lat: float) -> Vector2:
 static func _right(d: Vector2) -> Vector2:
 	var f := d.normalized()
 	return Vector2(-f.y, f.x)
+
+
+## Beside the couch: its skirts are between you and the road.
+func cut_off(here: Vector3, off: float) -> bool:
+	if zone_at(off) != "couch":
+		return false
+	var road := point_at(off)
+	return Vector2(here.x - road.x, here.z - road.z).length() > road_width * 0.5 + 0.8
 
 
 func zone_at(offset: float) -> String:

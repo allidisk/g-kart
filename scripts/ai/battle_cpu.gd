@@ -557,6 +557,13 @@ func _items(delta: float, shot: bool) -> void:
 	kart.use_item = false
 	if was:
 		return
+	if kart.item_active == "star_pieces":
+		# Keep throwing while someone's lined up (and not faster than a hand would).
+		_hold += delta
+		if _hold > 0.3 and (_lined_up(32.0) or _hold > 3.5):
+			kart.use_item = true
+			_hold = 0.0
+		return
 	if kart.item == "" or kart.item_roll > 0.0:
 		_hold = 0.0
 		return
@@ -578,8 +585,10 @@ func _items(delta: float, shot: bool) -> void:
 			behind = minf(behind, d)
 	var go := false
 	match id:
-		"spikeball", "paper_plane", "sprout_swarm":
+		"spikeball", "paper_plane", "sprout_swarm", "star_pieces", "grappling_hook":
 			go = front < 32.0
+		"chain_lightning":
+			go = front < 40.0 or near < 18.0
 		"shockwave", "captains_whistle":
 			go = near < 11.0
 		"emergency_beverage", "beat_boost", "double_or_nothing":
@@ -600,6 +609,19 @@ func _items(delta: float, shot: bool) -> void:
 		_hold = 0.0
 		if _log:
 			print("BCPU %s uses %s" % [kart.name, id])
+
+
+## A rival just about dead ahead, within `reach`.
+func _lined_up(reach: float) -> bool:
+	var fwd := _flat(-kart.global_basis.z).normalized()
+	for o in _race.karts:
+		if o == kart or _race.same_team(o, kart) or o.spin_time > 0.0:
+			continue
+		var to := _flat(o.global_position - kart.global_position)
+		var d := to.length()
+		if d > 1.0 and d < reach and fwd.angle_to(to / d) < clampf(1.8 / d, 0.06, 0.5):
+			return true
+	return false
 
 
 ## Something solid within `reach` of `from` going `dir` (karts don't count).

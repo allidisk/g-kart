@@ -4,10 +4,12 @@ extends Node3D
 ## short roulette, then you hold one item), and what each item does when
 ## used. Items are listed in ItemInfo (see docs/ITEMS.md).
 ##
-## All 14 are built. Homing ones (Paper Plane, Homing Bomb, Sprout Swarm)
+## All 18 are built. Homing ones (Paper Plane, Homing Bomb, Sprout Swarm)
 ## follow the track via Homer. Captain's Whistle and Beat Boost keep running
 ## after use and read the button (kart.item_active). Player-side screen
-## effects (sonar vision, slow-mo replay, beat pips) are in ItemFx.
+## effects (sonar vision, slow-mo replay, beat pips) are in ItemFx. The Arena
+## Cards and Small Round World ones have their own files: GrappleHook,
+## ChainLightning, StarPieces, LeapRide.
 ##
 ## Debug: --giveitem=<id> keeps handing the player that item;
 ## --afflict=blind|slowmo keeps doing that to the player.
@@ -155,7 +157,7 @@ func _physics_process(delta: float) -> void:
 	# Tracks with something items can break (the cave's crystal wall).
 	if race.track.has_method("item_touch"):
 		for c in get_children():
-			if (c is Spikeball or c is Homer) and bool(race.track.call("item_touch", (c as Node3D).global_position)) and c is Spikeball:
+			if (c is Spikeball or c is Homer or c is StarPieces.Shot) and bool(race.track.call("item_touch", (c as Node3D).global_position)) and not c is Homer:
 				c.queue_free()   # (it shatters on it; homers fly on)
 	var order := race.standings()
 	for k in race.karts:
@@ -173,7 +175,7 @@ func _physics_process(delta: float) -> void:
 					b.take()
 					Online.send(0, &"box", boxes.find(b))
 					Sfx.at(b, "item_box", 3.0 if race.is_local(k) else 0.0)
-					var got := ItemInfo.roll(order.find(k), order.size(), _rng, _no_slowmo())
+					var got := ItemInfo.roll(order.find(k), order.size(), _rng, _not_now())
 					if k.item == "":
 						k.item = got
 						k.item_roll = ROULETTE
@@ -261,8 +263,34 @@ func _fire(k: Kart, id: String) -> void:
 		extra["back"] = true
 		if _log:
 			print("THROWBACK %6.2f %s %s" % [race.race_time, _id(k), id])
+	# Who it's going for / how far it goes: also worked out here, once.
+	match id:
+		"grappling_hook":
+			var to := kart_ahead(k)
+			if to and (to.carried or to.rescue_time > 0.0 or to.global_position.distance_to(k.global_position) > GrappleHook.REACH):
+				to = null
+			extra["to"] = race.karts.find(to)
+		"chain_lightning":
+			extra["to"] = ChainLightning.pick(self, k).map(func(o: Kart) -> int: return race.karts.find(o))
+		"leap_star":
+			if not race.battle:
+				extra.merge(LeapRide.plan(self, k))
 	_use(k, id, extra)
 	Online.send(0, &"use", [race.karts.find(k), id, extra])
+
+
+## Star Pieces: throw the next of the handful (and tell the other machines).
+func throw_star(k: Kart) -> void:
+	var extra := {"back": k.aim_back or _all_back}
+	_use(k, "star_shot", extra)
+	Online.send(0, &"use", [race.karts.find(k), "star_shot", extra])
+
+
+func stars_of(k: Kart) -> StarPieces:
+	for c in get_children():
+		if c is StarPieces and (c as StarPieces).kart == k and not c.is_queued_for_deletion():
+			return c
+	return null
 
 
 ## A held-out item knocked away (spun out, fell off...): it's just gone.
@@ -466,9 +494,57 @@ func _use(k: Kart, id: String, extra := {}) -> void:
 			c.kart = k
 			c.win = bool(extra.get("win", _rng.randf() < COIN_WIN))
 			add_child(c)
+		"grappling_hook":
+			var gh := GrappleHook.new()
+			gh.system = self
+			gh.kart = k
+			gh.target = _kart_at(int(extra.get("to", -1)))
+			add_child(gh)
+		"chain_lightning":
+			var cl := ChainLightning.new()
+			cl.system = self
+			cl.kart = k
+			for i: int in extra.get("to", []):
+				if _kart_at(i):
+					cl.victims.append(_kart_at(i))
+			add_child(cl)
+		"star_pieces":
+			var sp := StarPieces.new()
+			sp.system = self
+			sp.kart = k
+			add_child(sp)
+		"star_shot":   # (one thrown: see throw_star)
+			var shot := StarPieces.Shot.new()
+			shot.system = self
+			shot.owner_kart = k
+			var hand := stars_of(k)
+			if hand:
+				hand.took_one()
+				shot.hits = hand.hits
+			add_child(shot)
+			var way := _flat_forward(k) * (-1.0 if back else 1.0)
+			shot.global_position = k.global_position + way * (2.2 if back else 1.8) + Vector3.UP * 0.7
+			# (a star thrown ahead from a fast kart still has to leave it behind)
+			shot.velocity = way * (StarPieces.SPEED if not back else StarPieces.SPEED * 0.7)
+			return
+		"leap_star":
+			if race.battle:   # (no road to fly along: never from a box there, just a big bounce)
+				k.launch(16.0, 1.6)
+			else:
+				var lr := LeapRide.new()
+				lr.system = self
+				lr.kart = k
+				lr.dist = float(extra.get("dist", LeapRide.NEAREST))
+				lr.high = float(extra.get("high", LeapRide.HEIGHT))
+				add_child(lr)
 	item_used.emit(k, id)
 	if _log:
 		print("ITEM %6.2f %-12s %s" % [race.race_time, _id(k), id])
+
+
+## The kart with index `i` (null for -1, or nobody).
+func _kart_at(i: int) -> Kart:
+	return race.karts[i] if i >= 0 and i < race.karts.size() else null
 
 
 static func _id(k: Kart) -> String:
@@ -481,7 +557,7 @@ static func _id(k: Kart) -> String:
 ## item is running over there too, and lands on that screen.
 ## `by`: whose item it is (Battle teams: teammates' items don't hurt).
 func strike(k: Kart, by: Kart = null, harm := true) -> bool:
-	if k.remote or k.rescue_time > 0.0:   # (being rescued: not there to hit)
+	if k.remote or k.rescue_time > 0.0 or k.carried:   # (being rescued, or up on a Leap Star: not there to hit)
 		return false
 	if by != null and by != k and race.same_team(by, k):
 		return false
@@ -604,17 +680,16 @@ func kart_ahead(k: Kart) -> Kart:
 	return null
 
 
+## Items not to hand out right now: Slow-Mo while someone's holding one or
+## just after one; a Leap Star in a Battle (there's no road to fly along).
+func _not_now() -> Array:
+	var out := ["leap_star"] if race.battle else []
+	if race.race_time - _slowmo_at < SLOWMO_GAP or race.karts.any(func(k: Kart) -> bool: return k.item == "slow_mo" or k.item2 == "slow_mo"):
+		out.append("slow_mo")
+	return out
+
+
 ## The leading kart still racing; if that's `k`, the one behind it.
-## Slow-Mo isn't handed out while someone's holding one or just after one.
-func _no_slowmo() -> Array:
-	if race.race_time - _slowmo_at < SLOWMO_GAP:
-		return ["slow_mo"]
-	for k in race.karts:
-		if k.item == "slow_mo" or k.item2 == "slow_mo":
-			return ["slow_mo"]
-	return []
-
-
 func leader(k: Kart) -> Kart:
 	if race.battle:
 		# The nearest kart of the best team that isn't yours.

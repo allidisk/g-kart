@@ -23,7 +23,8 @@ sounds come from their own game).
 
 ## Baked loops
 
-`baked/engine_loop.wav` (kart engine) and `baked/skid_loop.wav` (drift squeal)
+`baked/engine_loop.wav` (kart engine), `baked/skid_loop.wav` (drift squeal)
+and `baked/lightning.wav` (the Chain Lightning item)
 are made in code by `tools/bake_sfx.gd` (none of the packs had a kart engine).
 Which sound plays for what is listed in `scripts/audio/sfx.gd`; kart loops
 are run by `scripts/audio/kart_audio.gd`.

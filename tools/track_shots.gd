@@ -2,6 +2,7 @@ extends Node
 ## Dev tool: stills of a track, for checking a build. Run the scene with
 ##   -- --track=<id> --out=<path prefix> [top] [topr] [o:<metres>] ...
 ## "top": straight down over the whole track, roofs and far backdrop hidden;
+## "z:<m>": straight down on the 90 m around that offset.
 ## "topr": the same with everything; "o:<m>": a chase-cam view at that offset.
 ## Quits by itself when done, or after WATCHDOG seconds whatever happens.
 
@@ -52,7 +53,13 @@ func _ready() -> void:
 		hi = hi.max(p)
 	var mid := (lo + hi) * 0.5
 	for s in shots:
-		if s == "top" or s == "topr":
+		if s.begins_with("z:"):
+			vp.size = Vector2i(1000, 800)
+			cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+			cam.size = 90.0
+			var c := t.to_global(t.point_at(float(s.trim_prefix("z:"))))
+			cam.look_at_from_position(c + Vector3.UP * 60.0, c, Vector3.FORWARD)
+		elif s == "top" or s == "topr":
 			vp.size = Vector2i(1500, 960)
 			cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 			cam.size = maxf(hi.z - lo.z, (hi.x - lo.x) * 960.0 / 1500.0) * 1.15

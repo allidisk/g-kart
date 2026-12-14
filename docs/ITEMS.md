@@ -21,6 +21,10 @@ Spill, Temporary Wall, Puck Magnet). Pocket Sand and Genie's Wish were cut.
 | Share Simulator | Emergency Beverage | A drink: a big, long speed boost. |
 | Tingot Clicker | Double or Nothing | A coin flip: a huge boost, or a spin-out. |
 | Tingot Clicker | Slow-Mo Replay | Everyone but you runs in slow motion for a few seconds. Back of the pack only (the last third or so), and never again within 20 s of the last one. |
+| Arena Cards | Grappling Hook | Hooks the kart ahead: you're reeled in along the road while they're held back, then slung on past. Nobody in reach: it bites the road ahead and pulls you along. |
+| Arena Cards | Chain Lightning | Zaps the nearest kart, then jumps on to two more; each one slows for a moment. |
+| Small Round World | Star Pieces | Five crystals circle you; tap to throw them one at a time. Each hit slows a kart a little, and the third on the same one spins it out. |
+| Small Round World | Leap Star | Back of the pack only. Ride a star in an arc over everything toward the leader. Not in battle mode. |
 
 Plant Bait stands in for an earlier Seed Bomb idea, because it is one of
 Seedling's real tools; it is the easiest one to drop if Seedling should have
@@ -46,13 +50,18 @@ just two.
 - Spikeball, Paper Plane and Sprout Swarm can be thrown backwards: use them
   while holding Look Behind, the brake, or the stick pulled down. CPUs throw
   back when someone's on their tail and nobody's in reach ahead.
+- The Leap Star stays under ceilings using measured heights
+  (scripts/track/headroom.gd). Changed a track's shape, roof or scenery? Run
+  tools/bake_headroom.tscn again. (A track whose length no longer matches its
+  measurement falls back to a low, safe hop.)
 - Odds depend on your place: the front gets mostly attacks and defence, the
   back gets the boosts and the rare Homing Bomb.
 - Every icon is in its own game's art style, not one uniform look:
   Bingit's own pixel icons (copied in); Echo's glossy Aero orbs; Hop paper
   cut-outs; Seedling stickers (Plant Bait and Captain's Whistle copied from
   Seedling's art/icons, which are its placeholders); Share Simulator pixel
-  art in its UI palette; Tingot Clicker tiny pixel art. Made by
+  art in its UI palette; Tingot Clicker tiny pixel art; Arena Cards neon
+  cards; Small Round World's star and crystal counters. Made by
   tools/gen_item_icons.gd. Portraits follow the same rule
   (tools/style_portraits.gd).
 - That style is for the icons only. Out on the track every item is a 3D

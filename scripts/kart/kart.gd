@@ -34,6 +34,18 @@ const BUMP_LOSS_HEAD_ON := 0.4
 const KART_BUMP_SHARE := 0.55
 const BUMP_COOLDOWN := 0.35
 const SCRAPE_DRAG := 1.2
+## Drifting into a wall: the drift survives a brush and is lost (turbo and
+## all) in a real hit. How hard = how fast you're going straight at it, m/s.
+const DRIFT_WALL_HIT := 12.0
+## Rubbing along a wall costs more the longer it goes on: nothing for the
+## first RUB_GRACE s (a bump is just a bump), then down to RUB_SLOWEST of top
+## speed by RUB_FULL s. It wears off RUB_HEAL times as fast once you're clear.
+## (Holding forward and letting the walls do the steering doesn't pay.)
+## Not while drifting toward that wall (hugging the inside of a bend): free.
+const RUB_GRACE := 0.35
+const RUB_FULL := 1.8
+const RUB_SLOWEST := 0.25
+const RUB_HEAL := 0.7
 const DRIFT_MIN_SPEED := 8.0
 ## Just into a drift, flicking the stick the other way still turns it round
 ## (chaining a drift into one the other way).
@@ -172,6 +184,9 @@ var _squash_v := 0.0
 var _bump := 0.0
 ## Seconds left in which another bump costs no more speed (see _hit_walls).
 var _bump_cool := 0.0
+## Seconds of rubbing along a wall (see RUB_GRACE), and since last touching it.
+var wall_rub := 0.0
+var _wall_clear := 99.0
 ## Bump counts (for tuning logs).
 ## Items: what this kart holds ("" = nothing), seconds of roulette left
 ## before it can be used, and the use button (set by the player's input or
@@ -200,6 +215,13 @@ var item_active := ""
 ## A shove from outside (e.g. a Shockwave), on top of driving; fades out.
 var push := Vector3.ZERO
 var bumps_wall := 0
+## Leap Star: carried along by the star (LeapRide moves the kart and puts it
+## down); nothing can touch it meanwhile. `carried_off`: how far round the
+## track it is, so progress keeps counting (-1 = not carried).
+var carried := false
+var carried_off := -1.0
+## Grappling Hook: extra top speed while being reeled in (0.2 = +20%).
+var tow := 0.0
 ## Below this height (world y) you are back on the track (Track.kill_y).
 static var kill_y := -30.0
 var bumps_kart := 0
@@ -555,6 +577,7 @@ func respawn() -> void:
 	velocity = Vector3.ZERO
 	drifting = false
 	boost_time = 0.0
+	wall_rub = 0.0
 	float_time = 0.0
 	spin_time = 0.0
 
@@ -571,6 +594,15 @@ func _physics_process(delta: float) -> void:
 			visual.visible = true
 			collision_layer = _rescue_layers.x
 			_puff()
+		return
+	if carried:
+		airborne = true
+		ground_normal = Vector3.UP
+		draft = 0.0
+		offroad = false
+		_was_on_floor = false
+		_was_drift_held = drift_held
+		_update_visual(delta)
 		return
 	# Slow-Mo Replay: this kart's clock runs slow (timers, steering, speed).
 	var time_scale := 1.0
@@ -715,6 +747,8 @@ func _physics_process(delta: float) -> void:
 	if boost_time > 0.0:
 		boost_time -= delta
 		top *= BOOST_SPEED
+	if tow > 0.0:
+		top *= 1.0 + tow
 	if skid_time > 0.0:
 		skid_time -= delta
 		top *= 0.7
@@ -724,6 +758,8 @@ func _physics_process(delta: float) -> void:
 	if not drifting and boost_time <= 0.0 and on_floor:
 		# Hard cornering scrubs speed; good handling keeps it.
 		top *= 1.0 - absf(turn_input) * lerpf(0.2, 0.02, grip_stat)
+	if wall_rub > RUB_GRACE:
+		top *= lerpf(1.0, RUB_SLOWEST, (wall_rub - RUB_GRACE) / (RUB_FULL - RUB_GRACE))
 	var thr := throttle if spin_time <= 0.0 and not frozen and hold_time <= 0.0 else 0.0
 	if hold_time > 0.0:
 		hold_time -= delta
@@ -762,7 +798,14 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	velocity /= time_scale
 	_bump_cool = maxf(_bump_cool - delta, 0.0)
-	_hit_walls(fwd, before)
+	if not (on_floor and _climb_lip(before)):
+		_hit_walls(fwd, before)
+	# (Sliding along a wall touches it on and off: a moment clear doesn't count.)
+	_wall_clear += delta
+	if _wall_clear < 0.12:
+		wall_rub = minf(wall_rub + delta, RUB_FULL)
+	else:
+		wall_rub = maxf(wall_rub - delta * RUB_HEAL, 0.0)
 
 	if global_position.y < kill_y:
 		respawn()
@@ -788,11 +831,57 @@ func _probe_ground() -> void:
 		give_boost(float(c.get_meta("boost")))
 
 
+## Up against a low lip (the edge of the cardboard, a rock shelf): over it,
+## rather than stuck on it. The kart's rounded underside only rides up edges
+## under about 15 cm by itself; anything taller used to stop it like a wall,
+## and there was no driving back on from the wrong side of one. Walls and
+## rails (surface "wall") still are.
+const LIP := 0.45
+func _climb_lip(before: float) -> bool:
+	if absf(before) < 0.3 or spin_time > 0.0:
+		return false
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var n := c.get_normal()
+		var what := c.get_collider()
+		if absf(n.y) > 0.75 or what is Kart or (what and str(what.get_meta("surface", "")) == "wall"):
+			continue
+		var into := Vector3(-n.x, 0.0, -n.z).normalized()
+		if into.dot(-global_basis.z * signf(before)) < 0.2:
+			continue
+		# The top of whatever it is, just past where we touched it.
+		var at := c.get_position() + into * 0.14
+		var top := Vector3(at.x, global_position.y + LIP + 0.1, at.z)
+		var q := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * (LIP + 0.2))
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty() or (hit.normal as Vector3).y < 0.7 or str((hit.collider as Object).get_meta("surface", "")) == "wall":
+			continue
+		var rise := (hit.position as Vector3).y - global_position.y
+		if rise < 0.02 or rise > LIP:
+			continue
+		var up := Vector3.UP * (rise + 0.04)
+		if test_move(global_transform, up) or test_move(global_transform.translated(up), into * 0.12):
+			continue   # (no room up there)
+		global_position += up + into * 0.06
+		speed = before * 0.97
+		_squash_v -= 1.5
+		return true
+	return false
+
+
+## Drifting toward the side a wall (facing `n`) is on?
+func _drifting_at(n: Vector3) -> bool:
+	return drifting and n.dot(global_basis.x) * drift_dir < 0.0
+
+
 func _hit_walls(fwd: Vector3, before: float) -> void:
 	for i in get_slide_collision_count():
 		var sc := get_slide_collision(i)
 		if absf(sc.get_normal().y) <= 0.6 and not (sc.get_collider() is Kart):
 			wall_frames += 1
+			if before > 3.0 and not _drifting_at(sc.get_normal()):   # (not while backing off it)
+				_wall_clear = 0.0
 			break
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
@@ -800,10 +889,15 @@ func _hit_walls(fwd: Vector3, before: float) -> void:
 		if absf(n.y) > 0.6:
 			continue
 		var into := -fwd.dot(n)
+		if drifting and (into > 0.6 and _bump_cool <= 0.0 if c.get_collider() is Kart else into * before > DRIFT_WALL_HIT):
+			drifting = false
+			drift_dir = 0
+			drift_tier = 0
+			drift_charge = 0.0
 		# Still against it just after a bump (scraping along): a gentle drag,
 		# not another bump every frame (that used to stack up and all but stop you).
 		if _bump_cool > 0.0:
-			if into > 0.25:
+			if into > 0.25 and not (_drifting_at(n) and not (c.get_collider() is Kart)):
 				speed = before * (1.0 - SCRAPE_DRAG * into * get_physics_process_delta_time())
 				_bump_cool = BUMP_COOLDOWN   # (one long scrape is one bump)
 			break
@@ -825,9 +919,6 @@ func _hit_walls(fwd: Vector3, before: float) -> void:
 			else:
 				bumps_wall += 1
 				sound_event.emit("wall")
-			if drifting and into > 0.6:
-				drifting = false
-				drift_tier = 0
 			break
 
 
@@ -1081,3 +1172,33 @@ func _puff() -> void:
 	p.global_position = global_position + Vector3.UP * 0.6
 	p.emitting = true
 	p.finished.connect(p.queue_free)
+
+
+## Leap Star: picked up (LeapRide takes over) ...
+func pick_up() -> void:
+	if not carried:
+		_rescue_layers = Vector2i(collision_layer, collision_mask)
+	carried = true
+	collision_layer = 0   # (up out of everyone's way)
+	if remote:
+		return
+	drifting = false
+	drift_dir = 0
+	drift_tier = 0
+	drift_charge = 0.0
+	push = Vector3.ZERO
+	skid_time = 0.0
+	slow_time = 0.0
+	tricked = false
+	trick_window = 0.0
+	_vertical = 0.0
+
+
+## ... and put down again, heading the way it's facing.
+func put_down() -> void:
+	carried = false
+	carried_off = -1.0
+	collision_layer = _rescue_layers.x
+	_vertical = 0.0
+	_air_t = 0.0
+	_squash_v -= 3.0

@@ -345,6 +345,11 @@ func _think_items(delta: float) -> void:
 			kart.use_item = bb.results[n[0]] == 0 and float(n[1]) >= _beat_aim
 		return
 	_beat_idx = -1
+	if kart.item_active == "star_pieces":
+		kart.use_item = _star_throw(delta)
+		return
+	if kart.item_active != "":
+		return   # (up on a Leap Star: just hold on)
 	# Holding one out behind (a guard): keep the button down until there's
 	# someone to throw it at / drop it on.
 	if kart.item_trail != "":
@@ -418,6 +423,22 @@ func _think_items(delta: float) -> void:
 				go = true
 				kart.aim_back = true
 			go = go or _item_held_t > 8.0
+		"star_pieces":
+			go = _star_aim() != 0 or _item_held_t > 8.0
+			kart.aim_back = _star_aim() < 0
+		"chain_lightning":
+			# Best with a bunch to jump through; one will do after a while.
+			var n := ChainLightning.pick(_items, kart).size()
+			go = n >= 2 or (n == 1 and _item_held_t > lerpf(4.0, 1.5, _aggr)) or _item_held_t > 10.0
+		"grappling_hook":
+			# With someone to hook, and not into a hairpin.
+			var to := _items.kart_ahead(kart)
+			var gap := ItemSystem._flat_dist(to.global_position, kart.global_position) if to else INF
+			go = gap > 8.0 and gap < GrappleHook.REACH * 0.8 \
+				and _item_held_t > lerpf(1.5, 0.4, _aggr) and absf(line.bend(_i, 0.0, 40.0)) < 0.6
+			go = go or (_item_held_t > 8.0 and absf(line.bend(_i, 0.0, 40.0)) < 0.35)
+		"leap_star":
+			go = _item_held_t > 0.6 and not kart.airborne
 		"homing_bomb", "sonar_pulse", "slow_mo":
 			# Only any use when someone's in front.
 			go = _items.kart_ahead(kart) != null and _item_held_t > lerpf(2.0, 0.6, _aggr)
@@ -443,6 +464,43 @@ func _think_items(delta: float) -> void:
 		go = false
 		kart.aim_back = false
 	kart.use_item = go
+
+
+## Star Pieces: is anyone lined up to throw at? 1 = ahead, -1 = behind, 0 = no.
+func _star_aim() -> int:
+	var fwd := ItemSystem._flat_forward(kart)
+	var back := 0
+	for o: Kart in others:
+		if o == kart or o.finished or o.carried or o.spin_time > 0.0 or absf(o.global_position.y - kart.global_position.y) > 4.0:
+			continue
+		var to := o.global_position - kart.global_position
+		to.y = 0.0
+		var d := to.length()
+		# (Needs to be pointing near enough at them to hit: tighter further off.)
+		var off := clampf(1.6 / maxf(d, 0.1), 0.05, 0.4)
+		if d > 3.0 and d < 34.0 and fwd.angle_to(to / d) < off:
+			return 1
+		if d > 3.0 and d < 18.0 and (-fwd).angle_to(to / d) < off:
+			back = -1
+	return back
+
+
+## ... and tap the button: a throw each time someone's lined up, at a human
+## sort of pace (or whatever's left, rather than waste it).
+var _tap_t := 0.0
+var _star_wait := 0.0
+func _star_throw(delta: float) -> bool:
+	_tap_t -= delta
+	_star_wait += delta
+	if _tap_t > 0.0:
+		return false
+	var aim := _star_aim()
+	if aim == 0 and _star_wait < 4.0:
+		return false
+	kart.aim_back = aim < 0
+	_star_wait = 0.0
+	_tap_t = _rng.randf_range(0.2, 0.4) + (1.0 - _skill) * 0.35
+	return true
 
 
 func _drive_drift(delta: float, want_turn: float) -> void:

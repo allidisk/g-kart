@@ -84,6 +84,7 @@ var hazards: SeedlingHazards
 func _init() -> void:
 	road_width = 18.0
 	line_margin = 2.5
+	round_edges = true   # (the fin tips and the flames' notches)
 	var ps: Array[Vector2] = []
 	var zs: Array[String] = []
 	for n: Array in NAPKIN:

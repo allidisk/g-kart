@@ -29,8 +29,16 @@ float noise(vec2 p) {
 const mat2 TURN_A = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 const mat2 TURN_B = mat2(vec2(0.5, -0.87), vec2(0.87, 0.5));
 
+varying vec2 ground;
+
+void vertex() {
+	ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+
 void fragment() {
-	vec2 m = vec2(UV.x * road_width, mod(UV.y, 4096.0));
+	// (Mottled by where it is, not along the road: that smeared in tight bends.)
+	vec2 m = ground + 512.0;
+	float wide = UV2.x > 0.5 ? UV2.x : road_width;
 	float n = noise(TURN_A * m * 0.35) * 0.6 + noise(TURN_B * m * 1.3) * 0.4;
 	vec3 col = mix(dirt_dark.rgb, dirt_light.rgb, smoothstep(0.25, 0.8, n));
 	col = mix(col, dirt.rgb, 0.35);
@@ -39,7 +47,7 @@ void fragment() {
 	float rut = smoothstep(1.2, 0.0, abs(x - road_width * 0.22));
 	col = mix(col, dirt_dark.rgb, rut * 0.22);
 	// Edges darken into the grass.
-	float edge = min(UV.x, 1.0 - UV.x) * road_width;
+	float edge = min(UV.x, 1.0 - UV.x) * wide;
 	col = mix(dirt_dark.rgb * 0.8, col, smoothstep(0.0, 1.4, edge + (noise(m * 0.8) - 0.5)));
 	ALBEDO = col;
 }

@@ -273,3 +273,83 @@ static func metronome() -> Node3D:
 	Toon.add(arm, Toon.box(Vector3(0.04, 0.85, 0.03)), _m(INK, 0.0), Transform3D(Basis(), Vector3(0, 0.42, 0)))
 	Toon.add(arm, Toon.soft_box(Vector3(0.14, 0.12, 0.08)), _m(Color("3ad6a0"), 2.5, 0.4), Transform3D(Basis(), Vector3(0, 0.62, 0)))
 	return n
+
+
+# --- Arena Cards -------------------------------------------------------------------
+
+## A steel grappling hook: a shank, three curved prongs and a purple collar
+## (the colour of an Epic card). Points -Z; the rope ties on at the origin.
+static func grapple() -> Node3D:
+	var n := Node3D.new()
+	var steel := _m(Color("c3ccd8"), 3.0, 0.8)
+	var back := Basis(Vector3.RIGHT, PI * 0.5)
+	Toon.add(n, Toon.tube(0.07, 0.07, 0.6), steel, Transform3D(back, Vector3(0, 0, -0.3)))
+	Toon.add(n, Toon.tube(0.12, 0.12, 0.14), _m(Color("b45cff"), 3.0, 0.5, 0.25), Transform3D(back, Vector3(0, 0, -0.1)))
+	for i in 3:
+		var arm := Node3D.new()
+		arm.rotation.z = TAU * i / 3.0 + PI * 0.5
+		n.add_child(arm)
+		# Out from the tip of the shank, then curling back.
+		var curve := Toon.smooth_path(PackedVector3Array([Vector3(0, 0, -0.56), Vector3(0.2, 0, -0.62), Vector3(0.38, 0, -0.42), Vector3(0.42, 0, -0.16)]))
+		var radii := []
+		for k in curve.size():
+			radii.append(lerpf(0.07, 0.015, pow(float(k) / (curve.size() - 1), 2.0)))
+		Toon.add(arm, Toon.sweep(curve, radii, 8), steel)
+	return n
+
+
+# --- Small Round World -------------------------------------------------------------
+
+const CRYSTAL := preload("res://shaders/cosmic_crystal.gdshader")
+
+
+## One Star Piece: an uneven chunk of rainbow crystal with a small second
+## shard, `size` across; `shape` picks the shape and shade. (Its own game's
+## Toon.crystal and StarPiece.chunk, plus the ink line things have here.)
+static func star_piece(size := 0.3, shape := 0) -> Node3D:
+	var n := Node3D.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = shape * 7919 + 13
+	for part in 2:
+		var m := ShaderMaterial.new()
+		m.shader = CRYSTAL
+		m.set_shader_parameter("hue_shift", rng.randf())
+		m.next_pass = Toon.mat(INK, 2.5).next_pass
+		var mi := Toon.add(n, _crystal(size if part == 0 else size * 0.5, rng), m)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part == 1:
+			mi.position = Vector3(size * 0.55, -size * 0.3, 0.0)
+			mi.rotation.z = -0.8
+	return n
+
+
+static func _crystal(size: float, rng: RandomNumberGenerator) -> ArrayMesh:
+	var sides := rng.randi_range(5, 7)
+	var ring: Array[Vector3] = []
+	for i in sides:
+		var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / sides
+		var r := size * rng.randf_range(0.55, 0.85)
+		ring.append(Vector3(cos(a) * r, rng.randf_range(-0.2, 0.2) * size, sin(a) * r))
+	var top := Vector3(rng.randf_range(-0.2, 0.2) * size, size * rng.randf_range(1.0, 1.4), rng.randf_range(-0.2, 0.2) * size)
+	var low := Vector3(rng.randf_range(-0.2, 0.2) * size, -size * rng.randf_range(0.7, 1.0), rng.randf_range(-0.2, 0.2) * size)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for i in sides:
+		var a := ring[i]
+		var b := ring[(i + 1) % sides]
+		for v: Vector3 in [top, a, b, low, b, a]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## A plump golden Leap Star lying flat (to ride on), two dot eyes up on its
+## front point. About 3 m across.
+static func leap_star() -> Node3D:
+	var n := Node3D.new()
+	var star := Toon.add(n, SoftToon.star(1.6, 0.8, 0.42), _m(Color("ffd24d"), 3.5, 0.5, 0.45))
+	star.rotation.x = -PI * 0.5   # (a point forward, -Z)
+	for side: float in [-1.0, 1.0]:
+		Toon.add(n, Toon.ball(0.09), _m(Color("5a3b0c"), 0.0), Transform3D(Basis().scaled(Vector3(1, 1.3, 1)), Vector3(side * 0.2, 0.2, -0.8)))
+	return n

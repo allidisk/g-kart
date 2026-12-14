@@ -21,6 +21,10 @@ const PLAYER_SLOT := 7
 const COUNTDOWN := 3.0
 ## Seconds a kart must stay out of bounds before it is rescued.
 const OOB_GRACE := 0.4
+## Foot down (forwards or back) this long without getting WEDGED_REACH m
+## anywhere: wedged in somewhere, so rescued wherever it is.
+const WEDGED_TIME := 4.0
+const WEDGED_REACH := 2.5
 ## Start boost: when you started holding accelerate, in seconds before GO.
 ## Press it right as the "2" appears (2 s before GO; a moment after allows for
 ## reaction time) = great start (big boost). A bit late, or a hair early =
@@ -632,6 +636,8 @@ func _is_human(k: Kart) -> bool:
 # --- Laps and places ---------------------------------------------------------------
 
 func _offset(k: Kart) -> float:
+	if k.carried_off >= 0.0:   # (riding a Leap Star: high over the road, it knows where)
+		return k.carried_off
 	# (Searched near where it was last time: overpasses and crossroads.)
 	var hint: float = info[k].offset if info.has(k) else -1.0
 	return track.closest_offset(track.to_local(k.global_position), hint)
@@ -677,8 +683,9 @@ func _track_progress() -> void:
 
 
 ## Out of bounds: rescue a kart that has landed more than track.fall_limit
-## below the road (not over a jump's gap), or stayed more than
-## track.stray_limit from it, for a moment.
+## below the road (not over a jump's gap), or is beside a raised bit of it
+## (track.edge_limit) or somewhere it's cut off from it (track.cut_off), or
+## stayed more than track.stray_limit from it, for a moment.
 func _out_of_bounds(k: Kart, d: Dictionary, off: float) -> void:
 	var dt := get_physics_process_delta_time()
 	var bad := false
@@ -687,9 +694,21 @@ func _out_of_bounds(k: Kart, d: Dictionary, off: float) -> void:
 	var i := int(fposmod(off, track.length()) / track.length() * track.points.size()) % track.points.size()
 	if track.fall_limit > 0.0 and not k.airborne and not track.is_gap(i) and here.y < road.y - track.fall_limit:
 		bad = true
+	if track.edge_limit > 0.0 and k.offroad and not k.airborne and not track.is_gap(i) and here.y < road.y - track.edge_limit:
+		bad = true
+	if track.cut_off(here, off) and not k.airborne:
+		bad = true
 	if track.stray_limit > 0.0 and Vector2(here.x - road.x, here.z - road.z).length() > track.stray_limit:
 		bad = true
 	d.oob = float(d.get("oob", 0.0)) + dt if bad else 0.0
+	if absf(k.throttle) < 0.5 or k.frozen or k.spin_time > 0.0 or k.hold_time > 0.0 or here.distance_to(d.get("wedged_at", Vector3.INF)) > WEDGED_REACH:
+		d.wedged_at = here
+		d.wedged = 0.0
+	else:
+		d.wedged = float(d.wedged) + dt
+		if float(d.wedged) > WEDGED_TIME:
+			d.wedged = 0.0
+			d.oob = OOB_GRACE + 1.0
 	if float(d.oob) > OOB_GRACE:
 		d.oob = 0.0
 		if _args().has("racelog"):

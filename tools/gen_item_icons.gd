@@ -8,6 +8,9 @@ extends SceneTree
 ##                      Whistle copied from its art/icons; Sprout Swarm drawn to match)
 ##   Share Simulator  - 24px pixel art in its UI palette, thin deep-purple outline
 ##   Tingot Clicker   - tiny 16px pixel art, dark outline
+##   Arena Cards      - one of its cards: dark panel, purple Epic border, bold glyph
+##   Small Round World - its HUD and dialogue icons: the Leap Star copied in, Star
+##                      Pieces drawn like its counter (rainbow facets, dark line)
 ## Run: godot --headless --path . --script res://tools/gen_item_icons.gd
 
 const OUT := "res://items/icons/%s.png"
@@ -31,6 +34,13 @@ func _init() -> void:
 	# Tingot Clicker (tiny pixel).
 	_save(_pixel_out(_coin(), TINGOT_LINE, 3), "double_or_nothing")
 	_save(_pixel_out(_stopwatch(), TINGOT_LINE, 3), "slow_mo")
+	# Arena Cards (cards).
+	_save(_svg(_card(_hook_glyph())), "grappling_hook")
+	_save(_svg(_card(_bolt_glyph())), "chain_lightning")
+	# Small Round World.
+	var star := _svg_file("leap_star", 2.0)
+	_save(star, "leap_star")
+	_save(_svg(_star_pieces()), "star_pieces")
 	quit()
 
 
@@ -41,13 +51,13 @@ func _save(img: Image, id: String) -> void:
 
 # --- SVG stickers / paper ----------------------------------------------------------
 
-func _svg_file(id: String) -> Image:
-	return _svg(FileAccess.get_file_as_string(SRC % id))
+func _svg_file(id: String, zoom := 1.0) -> Image:
+	return _svg(FileAccess.get_file_as_string(SRC % id), zoom)
 
 
-func _svg(text: String) -> Image:
+func _svg(text: String, zoom := 1.0) -> Image:
 	var img := Image.new()
-	img.load_svg_from_string(text, 1.0)
+	img.load_svg_from_string(text, zoom)
 	img.convert(Image.FORMAT_RGBA8)
 	return img
 
@@ -250,3 +260,58 @@ func _stopwatch() -> Image:
 	img.set_pixel(8, 8, TINGOT_LINE)
 	img.set_pixel(9, 8, TINGOT_LINE)
 	return img
+
+
+# --- Arena Cards --------------------------------------------------------------------
+
+## One of its cards (hud.gd: near-black blue panel, border in the rarity's
+## colour). Both of ours are Epics there, so both have the purple border.
+func _card(glyph: String) -> String:
+	return """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+<g transform="rotate(-5 32 32)">
+<rect x="9" y="3" width="46" height="58" rx="5" fill="#141721" stroke="#0a0b10" stroke-width="4"/>
+<rect x="9" y="3" width="46" height="58" rx="5" fill="#141721" stroke="#cc66ff" stroke-width="2.6"/>
+<rect x="18" y="53.5" width="28" height="2.6" rx="1.3" fill="#cc66ff"/>
+%s
+</g></svg>""" % glyph
+
+
+func _hook_glyph() -> String:
+	var hook := """<path d="M20 12 L29 23"/><path d="M29 23 L36 32"/>
+<path d="M36 32 L40.5 37.5"/><path d="M48 31 Q50 43 40 44 Q29 45 27 34"/><path d="M40.5 37.5 L41 44"/>"""
+	return """<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#000000" stroke-width="8">%s</g>
+<path d="M14 11 Q17 7 20 12 L29 23" stroke="#a58bd6" stroke-width="3.6"/>
+<path d="M29 23 L40.5 37.5 L41 44 M48 31 Q50 43 40 44 Q29 45 27 34" stroke="#dfe6ef" stroke-width="4.6"/>
+<path d="M28 24 L31.5 28.3" stroke="#cc66ff" stroke-width="6"/></g>""" % hook
+
+
+func _bolt_glyph() -> String:
+	return """<path d="M36 8 L19 31 L29 32 L23 49 L45 24 L34 23 L41 8 Z" fill="#99d9ff" stroke="#2f6fd0" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M36.5 11 L24 28.5 L32.5 29.3 L29 40 L40 26 L30.5 25 L38 11 Z" fill="#f2fbff"/>
+<g fill="none" stroke="#99d9ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M17 14 L21 17 L18 20 L22 23"/><path d="M47 33 L43 36 L47 39 L43 43"/></g>"""
+
+
+# --- Small Round World --------------------------------------------------------------
+
+## Star Pieces as its counter draws them (hud_icon.gd): a crystal shard, a
+## fan of rainbow facets in a dark line. Three of them here: a handful.
+func _star_pieces() -> String:
+	var shard: Array[Vector2] = [Vector2(0, -22), Vector2(13, -6), Vector2(10, 14), Vector2(-2, 21), Vector2(-12, 9), Vector2(-11, -9)]
+	var out := ""
+	for s: Array in [[Vector2(18, 40), 0.72, -0.35, 0.55], [Vector2(46, 41), 0.72, 0.4, 0.25], [Vector2(32, 25), 0.95, 0.06, 0.0]]:
+		var pts: Array[Vector2] = []
+		for p in shard:
+			pts.append((s[0] as Vector2) + (p * float(s[1])).rotated(float(s[2])))
+		var mid := (s[0] as Vector2) + Vector2(1, 1)
+		var ring := ""
+		for p in pts:
+			ring += "%.1f,%.1f " % [p.x, p.y]
+		out += '<polygon points="%s" fill="#2a2140" stroke="#2a2140" stroke-width="5" stroke-linejoin="round"/>' % ring
+		for i in pts.size():
+			var a := pts[i]
+			var b := pts[(i + 1) % pts.size()]
+			var c := Color.from_hsv(fmod(i / 6.0 + float(s[3]), 1.0), 0.6, 1.0)
+			out += '<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#%s" stroke="#%s" stroke-width="0.4"/>' % [mid.x, mid.y, a.x, a.y, b.x, b.y, c.to_html(false), c.to_html(false)]
+	return """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">%s</svg>""" % out

@@ -15,7 +15,7 @@ in `scripts/audio/voice_bank.gd`; `scripts/audio/character_voice.gd` plays them.
 | `tingot/` | Tingot | tingot-clicker `assets/characters/tingot/voice/`, `assets/world1/audio/win.wav` | Tingot's dialogue vowels (he talks in babble), plus the win sting. |
 | `helbob/` | Helbob | tingot-clicker `assets/characters/helbob/voice/` | Helbob's dialogue vowels, at his voice's 0.85 pitch. |
 | `contestant/` | Contestant | tingot-clicker `assets/world1/audio/`, `assets/ui/audio/` | Game-show stings: buy, pickup, hurt, win, flawless, fail; and the big button's `click` (his buzzer-slam trick). |
-| `kip/` | Kip | small-round-world `assets/sounds/` | Silent by design: spin, charged, coin, heart, out_of_lives (made for that game), plus three Kenney Impact Sounds (CC0) it uses. No voice. |
+| `kip/` | Kip | small-round-world `assets/sounds/` | Silent by design: spin, charged, coin, heart, out_of_lives, launch, star_hit, star_land, star_piece 1-3, throw (made for that game; the last seven are for the Star Pieces and Leap Star items), plus three Kenney Impact Sounds (CC0) it uses. No voice. |
 | `robin/` | Robin | small-round-world `assets/sounds/made/` | herder (the chime under their words), lantern, star_hit, star_land, star_piece 1-2, shooting_star, heart, out_of_lives. |
 | `arena/` | Swat, Construction | shooter-game `audio/` | Kenney sounds (CC0) as named there: hurt, hit, impact, land, grapple, kill, pick, round_start/win/lose. No gunshots. |
 | `devs/` | Jojo, Nai, Twan, Hendrix, Elec | audio/sfx (Kenney Impact, Interface and Digital packs) | CC0. Stand-ins until they record their own. |

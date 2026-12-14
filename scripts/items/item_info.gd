@@ -24,6 +24,10 @@ const ITEMS := {
 	"emergency_beverage": {"name": "Emergency Beverage", "game": "Share Simulator", "odds": [3.0, 7.0, 10.0], "ready": true},
 	"double_or_nothing": {"name": "Double or Nothing", "game": "Tingot Clicker", "odds": [2.0, 5.0, 6.0], "ready": true},
 	"slow_mo": {"name": "Slow-Mo Replay", "game": "Tingot Clicker", "odds": [0.0, 0.0, 4.0], "from": 0.65, "ready": true},
+	"grappling_hook": {"name": "Grappling Hook", "game": "Arena Cards", "odds": [0.0, 6.0, 7.0], "ready": true},
+	"chain_lightning": {"name": "Chain Lightning", "game": "Arena Cards", "odds": [1.0, 5.0, 5.0], "ready": true},
+	"star_pieces": {"name": "Star Pieces", "game": "Small Round World", "odds": [6.0, 7.0, 4.0], "ready": true},
+	"leap_star": {"name": "Leap Star", "game": "Small Round World", "odds": [0.0, 0.0, 4.0], "from": 0.7, "ready": true},
 }
 
 

@@ -143,11 +143,10 @@ func _pebbles() -> void:
 		var n := maxi(int(seg / 0.75), 1)
 		for s in n:
 			var t := (s + _rng.randf()) / n
-			var c := a.lerp(b, t)
-			var r := track.rights[i].lerp(track.rights[(i + 1) % m], t)
 			for side: float in [-1.0, 1.0]:
-				var lane := side * (half - 0.35 - _rng.randf() * 0.7)
-				_stone(stone, shades, c + r * lane, 1.8)
+				var out := half - 0.35
+				var e := track.edge(i, side, out).lerp(track.edge((i + 1) % m, side, out), t)
+				_stone(stone, shades, e.move_toward(a.lerp(b, t), _rng.randf() * 0.7), 1.8)
 		if _rng.randf() < 0.35:
 			_stone(stone, shades, a + track.rights[i] * _rng.randf_range(-half + 2.0, half - 2.0), 1.1)
 
@@ -171,8 +170,8 @@ func _fences() -> void:
 		var zone := track.zones[i]
 		var near_gap := absf(float(i) / m * track.length() - track.gap_from) < 40.0 or absf(float(i) / m * track.length() - track.gap_to) < 25.0
 		for s: float in [-1.0, 1.0]:
-			var a := track.points[i] + track.rights[i] * half * s
-			var b := track.points[k] + track.rights[k] * half * s
+			var a := track.edge(i, s, half)
+			var b := track.edge(k, s, half)
 			if near_gap or zone == "launch":
 				_electric(a, b, i)
 			elif zone == "rocky":

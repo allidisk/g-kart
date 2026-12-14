@@ -35,6 +35,12 @@ var open_end := -1.0
 ## stray_limit metres from it. -1 = off (most tracks: walls keep you in).
 var fall_limit := -1.0
 var stray_limit := -1.0
+## Beside the road (on the rough) and lower than it by more than this: rescued
+## too. For raised roads you can't drive back up onto from the side. -1 = off.
+var edge_limit := -1.0
+## Tidy the inside of tight bends (see edge): the road's edge and its walls go
+## round them in one smooth curve instead of folding over themselves.
+var round_edges := false
 ## Anything that falls below this (local y) is gone: karts go back on the
 ## track, items vanish. Deep tracks set it lower.
 var kill_y := -30.0
@@ -67,6 +73,12 @@ func build() -> void:
 ## Rows of item boxes: [fraction of the lap, [lanes (m right of centre)]].
 func item_rows() -> Array:
 	return [[0.2, [-8.0, -4.0, 0.0, 4.0, 8.0]], [0.7, [-8.0, -4.0, 0.0, 4.0, 8.0]]]
+
+
+## Anywhere else this track has no way back onto the road from (see
+## Race._out_of_bounds). `here`: the kart, track-local; `off`: the road nearest it.
+func cut_off(_here: Vector3, _off: float) -> bool:
+	return false
 
 
 ## Called once the race has its karts (for tracks with things going on).
@@ -237,6 +249,114 @@ static func _catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: floa
 	return 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
 
 
+# --- Edges -----------------------------------------------------------------------
+
+## Where the inside of a bend is tighter than this share of its middle, it's
+## cut off and rounded: an arc of about EDGE_ROUND m radius, starting at most
+## EDGE_LEG metres either side of the corner.
+const EDGE_TIGHT := 0.35
+const EDGE_ROUND := 3.8
+const EDGE_LEG := 24.0
+var _edges := {}
+
+
+## Sample i's point on the line `out` metres from the middle of the road, side
+## s (-1 left, 1 right). On a bend tighter than `out`, points straight out
+## from the middle cross over each other, and a fence through them doubles
+## back in spikes sticking out into the road. With round_edges the crossed part
+## is cut off and a curve put in its place (which opens the corner up a little).
+func edge(i: int, s: float, out: float) -> Vector3:
+	if not round_edges:
+		return points[i] + rights[i] * out * s
+	var key := "%d %.3f" % [int(s), out]
+	if not _edges.has(key):
+		_edges[key] = _tidy_edge(s, out)
+	return (_edges[key] as PackedVector3Array)[i]
+
+
+func _tidy_edge(s: float, out: float) -> PackedVector3Array:
+	var m := points.size()
+	var line := PackedVector3Array()
+	for i in m:
+		line.append(points[i] + rights[i] * out * s)
+	# Which points are no good: bunched up or running backwards, or nearer to
+	# another bit of this bend than the edge should be.
+	var bad := PackedByteArray()
+	bad.resize(m)
+	var step := length() / m
+	var reach := int(out * 3.5 / step)
+	for i in m:
+		var k := (i + 1) % m
+		var along := points[k] - points[i]
+		if (line[k] - line[i]).dot(along) < EDGE_TIGHT * along.length_squared():
+			bad[i] = 1
+			bad[k] = 1
+			continue
+		for j in range(-reach, reach + 1):
+			var p := points[posmod(i + j, m)]
+			if Vector2(p.x - line[i].x, p.z - line[i].z).length() < out - 0.1:
+				bad[i] = 1
+				break
+	var start := bad.find(0)
+	if start < 0:
+		return line
+	# Runs of bad points (a few good ones between two runs don't count).
+	var runs := []
+	var i := 0
+	while i < m:
+		if bad[(start + i) % m]:
+			var from := i
+			var to := i
+			var gap := 0
+			while i < m and gap < int(4.0 / step) + 1:
+				if bad[(start + i) % m]:
+					to = i
+					gap = 0
+				else:
+					gap += 1
+				i += 1
+			runs.append([from, to])
+		i += 1
+	var tidy := line.duplicate()
+	for n in runs.size():
+		# Back along both sides of the corner, not into the next one.
+		var before: int = runs[n - 1][1] - (m if n == 0 else 0)
+		var after: int = runs[(n + 1) % runs.size()][0] + (m if n == runs.size() - 1 else 0)
+		var a: int = runs[n][0] - 1
+		var b: int = runs[n][1] + 1
+		var corner := (line[posmod(start + a, m)] + line[posmod(start + b, m)]) * 0.5
+		var pa := Vector3.ZERO
+		var pb := Vector3.ZERO
+		var ta := Vector3.ZERO   # which way the edge runs into the corner, and out of it
+		var tb := Vector3.ZERO
+		var turn := 0.0
+		while true:
+			pa = line[posmod(start + a, m)]
+			pb = line[posmod(start + b, m)]
+			ta = (pa - line[posmod(start + a - 1, m)]).normalized()
+			tb = (line[posmod(start + b + 1, m)] - pb).normalized()
+			turn = ta.angle_to(tb)
+			if pa.distance_to(pb) >= 2.0 * EDGE_ROUND * sin(turn * 0.5):
+				break
+			# Out a little further, whichever side is nearer the corner.
+			var da := pa.distance_to(corner) if a - 2 > (a + before) / 2 else INF
+			var db := pb.distance_to(corner) if b + 2 < (b + after) / 2 else INF
+			if minf(da, db) > EDGE_LEG:
+				break
+			if da <= db:
+				a -= 1
+			else:
+				b += 1
+		# A round curve from one to the other.
+		var pull := pa.distance_to(pb) / (2.0 * maxf(sin(turn * 0.5), 0.1)) * 4.0 / 3.0 * tan(turn * 0.25)
+		for k in range(a, b + 1):
+			var t := float(k - a) / (b - a)
+			var q := pa.bezier_interpolate(pa + ta * pull, pb - tb * pull, pb, t)
+			q.y = points[posmod(start + k, m)].y
+			tidy[posmod(start + k, m)] = q
+	return tidy
+
+
 # --- Road --------------------------------------------------------------------------
 
 func _build_road() -> void:
@@ -249,14 +369,17 @@ func _build_road() -> void:
 		var k := i % m
 		if i > 0:
 			along += points[k].distance_to(points[i - 1])
-		var p := points[k] + Vector3.UP * 0.03
-		var r := rights[k]
+		var lift := Vector3.UP * 0.03
+		# (UV2.x: how wide the road really is here, a rounded corner's more.)
+		var wide := Vector2(edge(k, -1.0, half).distance_to(edge(k, 1.0, half)), 0.0)
+		st.set_uv2(wide)
 		st.set_normal(Vector3.UP)
 		st.set_uv(Vector2(0.0, along))
-		st.add_vertex(p - r * half)
+		st.add_vertex(edge(k, -1.0, half) + lift)
 		st.set_normal(Vector3.UP)
+		st.set_uv2(wide)
 		st.set_uv(Vector2(1.0, along))
-		st.add_vertex(p + r * half)
+		st.add_vertex(edge(k, 1.0, half) + lift)
 	for i in m:
 		if is_gap(i) or is_gap((i + 1) % m):
 			continue
@@ -341,10 +464,10 @@ func _build_walls() -> void:
 			var s := -1.0 if side == 1 else 1.0
 			var col := red if (i / 2) % 2 == 0 else white
 			st.set_color(col)
-			var a := points[i] + rights[i] * half * s
-			var b := points[k] + rights[k] * half * s
-			var ao := a + rights[i] * thick * s
-			var bo := b + rights[k] * thick * s
+			var a := edge(i, s, half)
+			var b := edge(k, s, half)
+			var ao := edge(i, s, half + thick)
+			var bo := edge(k, s, half + thick)
 			var up := Vector3.UP * wall_height
 			var down := Vector3.DOWN * 0.6
 			_quad(st, a + down, b + down, b + up, a + up)        # inner face

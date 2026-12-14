@@ -5,6 +5,8 @@ extends SceneTree
 ##     whole number of cycles per second and the file is exactly 1 s long, so
 ##     it loops without a click. KartAudio raises its pitch with speed.
 ##   - skid_loop.wav: tyre squeal + scrub for drifting (also 1 s, seamless).
+##   - lightning.wav: Chain Lightning's crackle (not a loop), by the same recipe
+##     as Arena Cards' own (its scripts/autoload/sfx.gd "lightning").
 ## Run: godot --headless --path . --script res://tools/bake_sfx.gd
 
 const RATE := 22050
@@ -14,6 +16,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://audio/sfx/baked"))
 	_save(_engine(), "engine_loop.wav")
 	_save(_skid(), "skid_loop.wav")
+	_save(_lightning(), "lightning.wav")
 	quit()
 
 
@@ -31,6 +34,28 @@ func _save(samples: PackedFloat32Array, file: String) -> void:
 	w.data = data
 	w.save_to_wav("res://audio/sfx/baked/" + file)
 	print("baked ", file)
+
+
+## Sparse random spikes that die away, with the low end taken out.
+func _lightning() -> PackedFloat32Array:
+	seed(7)   # (the same crackle every bake)
+	var out := PackedFloat32Array()
+	out.resize(int(0.45 * RATE))
+	var on := false
+	for i in out.size():
+		if i % 64 == 0:
+			on = randf() < 0.25
+		if on:
+			out[i] = randf_range(-1.0, 1.0) * 0.9 * exp(-(i / float(RATE)) * 7.0)
+	var a := 1.0 / (1.0 + TAU * 900.0 / RATE)   # (high-pass at 900 Hz)
+	var was_in := 0.0
+	var was_out := 0.0
+	for i in out.size():
+		var v := out[i]
+		was_out = a * (was_out + v - was_in)
+		was_in = v
+		out[i] = was_out
+	return out
 
 
 ## 48 Hz buzz (rich in harmonics, like a small single-cylinder engine), with
