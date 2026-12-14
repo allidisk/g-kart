@@ -15,7 +15,7 @@ var topper := "star"
 
 
 ## topper: what makes this cup its own ("hand" for The Handy Cup, "rainbow" for
-## the Rainbow Cup, "star" otherwise).
+## the Rainbow Cup, "remote" for The Clicker Cup, "star" otherwise).
 static func make(p: int, cup_name := "", topper := "star") -> Trophy:
 	var t := Trophy.new()
 	t.place = clampi(p, 0, 2)
@@ -73,7 +73,7 @@ func _build(cup_name: String) -> void:
 	for side: float in [-1.0, 1.0]:
 		var pts := PackedVector3Array([
 			Vector3(side * 0.56, 1.88, 0), Vector3(side * 0.86, 1.92, 0), Vector3(side * 0.98, 1.72, 0),
-			Vector3(side * 0.86, 1.5, 0), Vector3(side * 0.6, 1.38, 0),
+			Vector3(side * 0.84, 1.5, 0), Vector3(side * 0.6, 1.4, 0), Vector3(side * 0.46, 1.38, 0),
 		])
 		var path := Toon.smooth_path(pts, 5)
 		var radii: Array = []
@@ -85,6 +85,10 @@ func _build(cup_name: String) -> void:
 		# for a high five, on a little lid.
 		Toon.add(root, Toon.loft([[2.02, 0.62, 0.62, 0.0], [2.08, 0.55, 0.55, 0.0], [2.16, 0.3, 0.3, 0.0], [2.2, 0.0, 0.0, 0.0]], 2.0, 40), metal)
 		_hand(root, metal, shine)
+	elif topper == "remote":
+		# The Clicker Cup: a TV remote in the cup's own metal.
+		Toon.add(root, Toon.loft([[2.02, 0.62, 0.62, 0.0], [2.08, 0.55, 0.55, 0.0], [2.16, 0.3, 0.3, 0.0], [2.2, 0.0, 0.0, 0.0]], 2.0, 40), metal)
+		_remote(root, metal, shine)
 	elif place == 0:
 		# The winner's cup has a lid with a star on top.
 		Toon.add(root, Toon.loft([[2.02, 0.62, 0.62, 0.0], [2.1, 0.55, 0.55, 0.0], [2.22, 0.3, 0.3, 0.0], [2.3, 0.0, 0.0, 0.0]], 2.0, 40), metal)
@@ -145,6 +149,30 @@ func _hand(root: Node3D, metal: Material, shine: Material) -> void:
 		Toon.add(hand, Toon.capsule(0.06, len), metal, Transform3D(b, Vector3(float(f[0]), 0.62, 0) + b * Vector3(0, len * 0.5, 0)))
 	var tb := Basis(Vector3.BACK, -0.95)
 	Toon.add(hand, Toon.capsule(0.065, 0.24), metal, Transform3D(tb, Vector3(0.2, 0.4, -0.01) + tb * Vector3(0, 0.1, 0)))
+
+
+## A TV remote standing on its end, buttons to the front (-Z): the power
+## button, the channel ring, rows of number keys and the little bulb on top.
+func _remote(root: Node3D, metal: Material, shine: Material) -> void:
+	var r := Node3D.new()
+	r.position = Vector3(0, 2.14, 0)
+	r.rotation = Vector3(0.0, 0.0, -0.14)   # (a jaunty tilt)
+	root.add_child(r)
+	var dark := Toon.mat(METAL[place].darkened(0.45), 2.0, 0.5, 0.0, 0.3)
+	Toon.add(r, Toon.tube(0.2, 0.24, 0.1, 24), shine, Transform3D(Basis(), Vector3(0, 0.05, 0)))
+	Toon.add(r, Toon.soft_box(Vector3(0.44, 1.06, 0.2), 5.0), metal, Transform3D(Basis(), Vector3(0, 0.6, 0)))
+	Toon.add(r, Toon.soft_box(Vector3(0.36, 0.96, 0.06), 6.0), dark, Transform3D(Basis(), Vector3(0, 0.6, -0.085)))
+	Toon.add(r, Toon.ball(0.065, 10, 16), shine, Transform3D(Basis().scaled(Vector3(1.5, 0.8, 1.0)), Vector3(0, 1.13, 0)))
+	var flat := Basis(Vector3.RIGHT, PI * 0.5)   # (round keys face the front)
+	var z := -0.125
+	Toon.add(r, Toon.tube(0.045, 0.05, 0.05, 18), shine, Transform3D(flat, Vector3(-0.1, 0.99, z)))
+	Toon.add(r, Toon.box(Vector3(0.12, 0.04, 0.04)), shine, Transform3D(Basis(), Vector3(0.07, 0.99, z)))
+	Toon.add(r, Toon.tube(0.125, 0.13, 0.04, 26), shine, Transform3D(flat, Vector3(0, 0.79, z)))
+	Toon.add(r, Toon.tube(0.085, 0.085, 0.05, 22), dark, Transform3D(flat, Vector3(0, 0.79, z - 0.004)))
+	Toon.add(r, Toon.tube(0.05, 0.055, 0.07, 18), shine, Transform3D(flat, Vector3(0, 0.79, z - 0.01)))
+	for row in 4:
+		for col in 3:
+			Toon.add(r, Toon.soft_box(Vector3(0.075, 0.055, 0.05), 4.0), shine, Transform3D(Basis(), Vector3((col - 1) * 0.105, 0.57 - row * 0.1, z)))
 
 
 ## A chunky five-pointed star standing upright (facing -Z).

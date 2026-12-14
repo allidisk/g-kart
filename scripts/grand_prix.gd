@@ -7,6 +7,7 @@ extends RefCounted
 ## The cups, in menu order. Tracks are TrackList ids, raced in this order.
 const CUPS := [
 	{"id": "handy", "name": "The Handy Cup", "topper": "hand", "tracks": ["rink", "station", "seedling", "heist"]},   # (Bingit Hockey's cup)
+	{"id": "clicker", "name": "The Clicker Cup", "topper": "remote", "tracks": ["cook"]},   # (Tingot Clicker's cup; three more tracks to come)
 	# Unlockable later (no home game: tracks that extend the games' worlds).
 	# Unlocked for now, until the user decides how you earn it. More tracks to come.
 	{"id": "rainbow", "name": "Rainbow Cup", "topper": "rainbow", "unlockable": true, "tracks": ["carpet", "mountain", "house", "cave"]},

@@ -179,8 +179,11 @@ var _steer_smooth := 0.0
 var _events: Array[String] = []
 var _anim_dt := 0.0     # time since the driver was last posed (see _update_visual)
 var _anim_frame := -1
+## Squashed flat for this much longer (see flatten).
+var flat_time := 0.0
 var _squash := 0.0
 var _squash_v := 0.0
+var _flat := 0.0
 var _bump := 0.0
 ## Seconds left in which another bump costs no more speed (see _hit_walls).
 var _bump_cool := 0.0
@@ -401,6 +404,8 @@ func net_apply(s: Array) -> void:
 				voice.say(e.trim_prefix("say:"))
 			continue
 		_event(e)
+		if e == "flat":
+			flat_time = 1.4
 		if e == "trick":
 			_trick_flash()
 	_net_age = 0.0
@@ -467,6 +472,18 @@ func skid(seconds: float) -> void:
 	drifting = false
 	drift_tier = 0
 	_event("bump")
+
+
+## Squashed flat (a giant knife at the Cooking Show): skids, and stays
+## pancake-thin for `seconds`, then springs back.
+func flatten(seconds: float) -> void:
+	if remote:
+		return
+	skid(0.6)
+	flat_time = seconds
+	_event("flat")
+	if voice:
+		voice.say("hit")
 
 
 ## Air drafting: in another kart's wake? Charge up, then the slingshot.
@@ -951,8 +968,14 @@ func _update_visual(delta: float) -> void:
 	var rest := (Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -roll) * Basis(Vector3.RIGHT, 0.05 * _rev)).get_rotation_quaternion()   # (revving: squats, nose up)
 	_visual_rest = _visual_rest.slerp(rest, minf(delta * (30.0 if spin_time > 0.0 else 9.0), 1.0))
 	var q := tilt * _visual_rest
-	var sy := 1.0 + _squash
-	visual.basis = Basis(q).scaled(Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy)))
+	if flat_time > 0.0:
+		flat_time -= delta
+		if flat_time <= 0.0:
+			_squash_v += 5.0   # (pops back up)
+	_flat = move_toward(_flat, 1.0 if flat_time > 0.0 else 0.0, delta * (14.0 if flat_time > 0.0 else 6.0))
+	var sy := (1.0 + _squash) * (1.0 - 0.8 * _flat)
+	var wide := minf(1.0 / sqrt(sy), 1.35)
+	visual.basis = Basis(q).scaled(Vector3(wide, sy, wide))
 	var ms := Time.get_ticks_msec()
 	visual.position = Vector3(sin(ms * 0.06) * _bump * 0.04 + sin(ms * 0.11) * 0.014 * _rev, absf(sin(ms * 0.083)) * 0.012 * _rev, 0.0)
 	_anim_dt += delta
