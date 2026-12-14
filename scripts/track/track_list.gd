@@ -10,6 +10,7 @@ const TRACKS := [
 	{"id": "seedling", "name": "Rocket Run", "laps": 3, "desc": "From the landing site round a rocket: meadow, forest, rocky highlands, a fire-vent jump over the marsh, desert, snow and the giant garden.", "clip": "res://ui/clips/track_seedling.ogv", "music": "res://audio/mus/rocket_raceway_loop.ogg", "music_fast": "res://audio/mus/rocket_raceway_fast_loop.ogg", "music_bpm": [132.0, 145.0], "music_intro_beats": 2.0},
 	{"id": "heist", "name": "Heist Highway", "laps": 2, "desc": "Through the museum halls at night, up the ramp onto the roof, off the edge into the parking lot and back in through the front doors.", "clip": "res://ui/clips/track_heist.ogv"},
 	{"id": "cook", "name": "The Cooking Show", "laps": 3, "desc": "Toy-sized karts on Tingot's giant kitchen set: up the spatula, under the chopping knives, tossed over the burner by a frying pan, out through the oven and into a rain of tomatoes.", "clip": "res://ui/clips/track_cook.ogv"},
+	{"id": "pasture", "name": "Windmill Pasture", "laps": 3, "desc": "Over the round tops of six tiny planets: gusty rope bridges, a road full of Fluffbuds, a Leap Star flight, a leap between turning sails, a bridge with planks missing and the hopper's glowing burrow.", "clip": "res://ui/clips/track_pasture.ogv"},
 	{"id": "carpet", "name": "Red Carpet Runway", "laps": 3, "desc": "Down the red carpet, through the theatre and across the stage, out the stage door, round the after-party fountain and down the boulevard of billboards.", "clip": "res://ui/clips/track_carpet.ogv"},
 	{"id": "mountain", "name": "Mount Bingit", "laps": 3, "desc": "One run, top to bottom: down the ridge, across the frozen lake, the forest switchbacks, the ski jump, the avalanche shed and the village to the lodge. Each lap is a stretch of the mountain.", "clip": "res://ui/clips/track_mountain.ogv"},
 	{"id": "house", "name": "Hop's House", "laps": 3, "desc": "Shrunk to toy size, racing Hop's cardboard track through his house at night: up the books onto the bed, off into the laundry, under the kitchen table, under the couch and down the hallway.", "clip": "res://ui/clips/track_house.ogv"},
@@ -91,6 +92,8 @@ static func make(id: String) -> Track:
 			return HouseTrack.new()
 		"cook":
 			return CookTrack.new()
+		"pasture":
+			return PastureTrack.new()
 		"carpet":
 			return CarpetTrack.new()
 		"heist":

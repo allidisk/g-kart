@@ -68,6 +68,8 @@ const SOUNDS := {
 	"star_hit": [["voices/kip/star_hit.wav"], -2.0, 0.03],
 	"leap_launch": [["voices/kip/launch.wav"], 0.0, 0.0],
 	"leap_land": [["voices/kip/star_land.wav"], -2.0, 0.03],
+	"gust": [["voices/kip/gust.wav"], -2.0, 0.06],
+	"fluff_pop": [["voices/kip/enemy_pop.wav"], -2.0, 0.08],
 	"crystal_break": [[K + "impact/impactGlass_heavy_000.ogg", K + "impact/impactGlass_heavy_001.ogg"], 2.0, 0.06],
 	"bubble_pop": [[K + "impact/impactGlass_light_000.ogg", K + "impact/impactGlass_light_001.ogg"], -3.0, 0.08],
 	"explosion": [[K + "scifi/explosionCrunch_000.ogg", K + "scifi/explosionCrunch_001.ogg", K + "scifi/explosionCrunch_002.ogg"], 0.0, 0.05],

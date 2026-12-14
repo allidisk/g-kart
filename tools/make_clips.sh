@@ -30,6 +30,7 @@ track_station|990|270|8|960x540|--clip --autopilot --laps=3 --driver=tingot --tr
 track_seedling|780|330|8|960x540|--clip --autopilot --laps=3 --driver=captain --track=seedling
 track_heist|1110|330|8|960x540|--clip --autopilot --laps=2 --driver=captain --track=heist
 track_cook|470|330|8|960x540|--clip --autopilot --laps=3 --driver=contestant --track=cook
+track_pasture|605|330|8|960x540|--clip --autopilot --laps=3 --driver=robin --track=pasture
 track_carpet|560|330|8|960x540|--clip --autopilot --laps=3 --driver=tingot --track=carpet
 track_mountain|690|330|8|960x540|--clip --autopilot --laps=3 --driver=orange_guy --track=mountain
 track_house|180|330|8|960x540|--clip --autopilot --laps=3 --driver=hop --track=house

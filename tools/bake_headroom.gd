@@ -51,8 +51,10 @@ func _measure(id: String) -> Array:
 	await get_tree().process_frame
 	# Everything on show: [triangles, world -> its space, world box].
 	var things := []
-	var moving := t.get_node_or_null("Hazards") if id == "cook" else null   # (its knives and tomatoes come and go)
+	var moving := t.get_node_or_null("Hazards") if id in ["cook", "pasture"] else null   # (knives, tomatoes, gusts and Fluffbuds come and go)
 	for n: GeometryInstance3D in t.find_children("*", "GeometryInstance3D", true, false):
+		if n.has_meta("fly_through"):
+			continue
 		if moving and moving.is_ancestor_of(n):
 			continue
 		if not n.is_visible_in_tree():
