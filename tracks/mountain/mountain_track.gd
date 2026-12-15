@@ -62,7 +62,7 @@ var _log := OS.get_cmdline_user_args().has("--racelog")
 func _init() -> void:
 	road_width = 16.0
 	line_margin = 3.5
-	wall_height = 1.0
+	wall_height = 1.6   # (taller than the fences you see: no hopping over them)
 	fall_limit = 4.0   # (short of the ski jump, down in the gully)
 	var raw: Array = []
 	for n: Array in PTS:

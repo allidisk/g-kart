@@ -344,11 +344,11 @@ func road_extent(i: int) -> Vector2:
 	return _ext[i] if i < _ext.size() else Vector2.ZERO
 
 
-## Road either side of each sample: indoors out to the walls (or anything
-## solid), capped; outdoors the rails, at the road's edge.
+## Road either side of each sample: the road's edge (the deck off it is slow,
+## like grass), or nearer indoors where something solid is in the way.
 func _measure() -> void:
-	const CAP := 13.0
 	var half := road_width * 0.5
+	var cap := half + 1.6
 	_ext.resize(points.size())
 	for i in points.size():
 		var z := zones[i]
@@ -357,16 +357,16 @@ func _measure() -> void:
 			continue
 		var p := points[i]
 		var r := rights[i]
-		var e := Vector2(CAP, CAP)
+		var e := Vector2(half, half)
 		for side in 2:
 			var s := -1.0 if side == 0 else 1.0
 			var d := 0.5
-			while d < CAP:
+			while d < cap:
 				var q := p + r * (d * s)
 				if not scenery.open_at(Vector2(q.x, q.z)):
 					break
 				d += 0.5
-			e[side] = maxf(d - 1.6, 2.0)
+			e[side] = minf(maxf(d - 1.6, 2.0), half)
 		_ext[i] = e
 	const TAPER := 0.35
 	var n := points.size()

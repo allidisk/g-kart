@@ -201,7 +201,7 @@ func _deck() -> void:
 	var dc := mp(DOME_C.x, DOME_C.y)
 	mat.set_shader_parameter("dome", Vector3(dc.x, dc.y, DOME_R * GalaxyTrack.U))
 	var mi := Toon.add(self, mesh, mat, Transform3D.IDENTITY, "Deck")
-	_trimesh(mi, mesh, "road")
+	_trimesh(mi, mesh, "offroad")   # off the road is slow, like grass
 
 
 ## Flat polygon mesh at height y (facing up, or down).

@@ -96,7 +96,7 @@ var _log := OS.get_cmdline_user_args().has("--racelog")
 func _init() -> void:
 	road_width = 14.0
 	line_margin = 3.0
-	wall_height = 1.0
+	wall_height = 1.6   # (taller than the fences you see: no hopping over them)
 	fall_limit = 5.0
 	stray_limit = 40.0
 	kill_y = -60.0

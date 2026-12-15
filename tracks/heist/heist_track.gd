@@ -81,6 +81,7 @@ func _init() -> void:
 	road_width = 16.0
 	line_margin = 3.5
 	wall_height = 1.0
+	fall_limit = 4.0   # (off the roof or the ramp, down on the ground: put back up)
 	var raw: Array = []
 	for n: Array in NAPKIN:
 		var p := (Vector2(n[0], n[1]) - ORIGIN) * PX

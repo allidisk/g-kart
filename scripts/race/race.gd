@@ -25,6 +25,19 @@ const OOB_GRACE := 0.4
 ## anywhere: wedged in somewhere, so rescued wherever it is.
 const WEDGED_TIME := 4.0
 const WEDGED_REACH := 2.5
+## Off the road and getting round slower than LOST_PACE m/s for LOST_TIME s:
+## lost somewhere (over a wall, on the scenery, below a raised edge), so put
+## back. Driving the rough or taking a shortcut is much quicker than that.
+const LOST_TIME := 6.0
+const LOST_PACE := 5.0
+## Off the road with a wall or fence between you and it (hopped over a low
+## fence, say), and getting round slower than WALLED_PACE m/s for WALLED_TIME s:
+## put back. A shortcut over a wall is quick, so it never counts.
+const WALLED_TIME := 3.0
+const WALLED_PACE := 6.0
+## On solid ground more than 4 m above or below your bit of the road this long.
+const LEVEL_TIME := 1.5
+var _kart_rids: Array[RID] = []
 ## Start boost: when you started holding accelerate, in seconds before GO.
 ## Press it right as the "2" appears (2 s before GO; a moment after allows for
 ## reaction time) = great start (big boost). A bit late, or a hair early =
@@ -150,6 +163,7 @@ func _ready() -> void:
 	add_child(track)
 	track.build()
 	Kart.kill_y = track.global_position.y + track.kill_y
+	Kart.air_test = Callable()   # (a track that wants its own sets it in attach)
 	racing_line = RacingLine.new(track, track.line_margin)
 	var diff := Online.race_difficulty if online else str(args.get("difficulty", GameSettings.difficulty))
 	difficulty = {"easy": KartCPU.Difficulty.EASY, "hard": KartCPU.Difficulty.HARD}.get(diff, KartCPU.Difficulty.NORMAL)
@@ -701,6 +715,8 @@ func _out_of_bounds(k: Kart, d: Dictionary, off: float) -> void:
 	if track.stray_limit > 0.0 and Vector2(here.x - road.x, here.z - road.z).length() > track.stray_limit:
 		bad = true
 	d.oob = float(d.get("oob", 0.0)) + dt if bad else 0.0
+	if bad:
+		d.why = "out"
 	if absf(k.throttle) < 0.5 or k.frozen or k.spin_time > 0.0 or k.hold_time > 0.0 or here.distance_to(d.get("wedged_at", Vector3.INF)) > WEDGED_REACH:
 		d.wedged_at = here
 		d.wedged = 0.0
@@ -709,11 +725,67 @@ func _out_of_bounds(k: Kart, d: Dictionary, off: float) -> void:
 		if float(d.wedged) > WEDGED_TIME:
 			d.wedged = 0.0
 			d.oob = OOB_GRACE + 1.0
+			d.why = "wedged"
+	var off_road := k.offroad or Vector2(here.x - road.x, here.z - road.z).length() > track.road_width * 0.5 + 1.0 or absf(here.y - road.y) > 4.0
+	if not off_road or battle or k.carried or k.hold_time > 0.0 or k.frozen:
+		d.lost = 0.0
+	else:
+		if float(d.get("lost", 0.0)) <= 0.0:
+			d.lost_from = float(d.progress)
+		d.lost = float(d.get("lost", 0.0)) + dt
+		if float(d.lost) > LOST_TIME:
+			if float(d.progress) - float(d.lost_from) < LOST_PACE * float(d.lost):
+				d.oob = OOB_GRACE + 1.0
+				d.why = "lost"
+			d.lost = 0.0
+	# Standing on something solid well above or below your bit of the road
+	# (fallen onto another level of it, or up on the scenery): put back.
+	if not battle and not k.carried and not k.airborne and not k.offroad and absf(here.y - road.y) > 4.0 and not track.is_gap(i):
+		d.level = float(d.get("level", 0.0)) + dt
+		if float(d.level) > LEVEL_TIME:
+			d.level = 0.0
+			d.oob = OOB_GRACE + 1.0
+			d.why = "level"
+	else:
+		d.level = 0.0
+	if not battle and not k.carried and k.hold_time <= 0.0 and not k.airborne and _walled_off(k, here, off):
+		if float(d.get("walled", 0.0)) <= 0.0:
+			d.walled_from = float(d.progress)
+		d.walled = float(d.get("walled", 0.0)) + dt
+		if float(d.walled) > WALLED_TIME:
+			if float(d.progress) - float(d.walled_from) < WALLED_PACE * float(d.walled):
+				d.oob = OOB_GRACE + 1.0
+				d.why = "walled"
+			d.walled = 0.0
+	elif not k.airborne:
+		d.walled = 0.0
 	if float(d.oob) > OOB_GRACE:
 		d.oob = 0.0
 		if _args().has("racelog"):
-			print("RESCUE %6.2f %s at %s off=%.0f" % [race_time, (k.get_meta("def") as CharacterDef).id, k.global_position.round(), off])
+			print("RESCUE %6.2f %s at %s off=%.0f (%s)" % [race_time, (k.get_meta("def") as CharacterDef).id, k.global_position.round(), off, d.get("why", "")])
 		k.rescue()
+
+
+
+## Off the road, with something solid between you and the nearest bit of it.
+func _walled_off(k: Kart, here: Vector3, off: float) -> bool:
+	var half := track.road_width * 0.5
+	var i := int(fposmod(off, track.length()) / track.length() * track.points.size()) % track.points.size()
+	var lane := (here - track.points[i]).dot(track.rights[i])
+	if absf(lane) < half + 0.5:
+		return false
+	if _kart_rids.size() != karts.size():
+		_kart_rids.clear()
+		for other in karts:
+			_kart_rids.append(other.get_rid())
+	var edge := track.to_global(track.point_at(off, clampf(lane, -half + 0.5, half - 0.5))) + Vector3.UP * 0.7
+	var q := PhysicsRayQueryParameters3D.create(k.global_position + Vector3.UP * 0.7, edge)
+	q.exclude = _kart_rids
+	var hit := k.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	# (A wall or fence, not a rise in the ground on the way.)
+	return str((hit.collider as Object).get_meta("surface", "")) == "wall" or absf((hit.normal as Vector3).y) < 0.6
 
 
 ## Point-to-point tracks: the laps are gates down the run. Passing one counts

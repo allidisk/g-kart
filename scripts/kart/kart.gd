@@ -69,6 +69,10 @@ const TIER_CHARGE := [0.0, 0.85, 1.8, 2.9]
 const TIER_BOOST := [0.0, 0.55, 1.0, 1.6]
 const BOOST_SPEED := 1.32
 const OFFROAD_SPEED := 0.5
+## Deep ground (Main Street's back alleys: trash, puddles, potholes): this
+## much of the off-road speed again, unless boosting.
+const DEEP_SPEED := 0.3     # (on top of offroad: a crawl, and it grabs: see DEEP_DRAG)
+const DEEP_DRAG := 45.0
 ## Drift turn rate, as a share of full steering: steering out (widest),
 ## and steering in (tightest). Hands off sits halfway.
 const DRIFT_TURN_WIDE := 0.25
@@ -227,6 +231,10 @@ var carried_off := -1.0
 var tow := 0.0
 ## Below this height (world y) you are back on the track (Track.kill_y).
 static var kill_y := -30.0
+## A track that knows its own road better (spirals, where a look straight
+## ahead runs off the side of the bend) can answer "is this real air?" for
+## a point in the world (see _real_air). Unset: look for ground under it.
+static var air_test := Callable()
 var bumps_kart := 0
 var wall_frames := 0
 var _visual_up := Vector3.UP   # (world space: see _update_visual)
@@ -567,6 +575,8 @@ func _real_air(up: float) -> bool:
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	var rise := up * AHEAD - 0.5 * GRAVITY * AHEAD * AHEAD
 	var p := global_position + flat * AHEAD + Vector3.UP * rise
+	if air_test.is_valid():
+		return air_test.call(p)
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 2.0, p + Vector3.DOWN * 4.0)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -760,7 +770,7 @@ func _physics_process(delta: float) -> void:
 	if draft > 0.0:
 		top *= 1.0 + DRAFT_PULL * draft / DRAFT_TIME   # (the wake pulls you along)
 	if offroad and boost_time <= 0.0:
-		top *= offroad_mult
+		top *= offroad_mult * (DEEP_SPEED if surface == "deep" else 1.0)
 	if boost_time > 0.0:
 		boost_time -= delta
 		top *= BOOST_SPEED
@@ -788,7 +798,7 @@ func _physics_process(delta: float) -> void:
 		speed = move_toward(speed, top, acceleration * 3.0 * delta)
 	elif thr > 0.05:
 		var accel := acceleration * (1.0 - 0.5 * clampf(speed / top, 0.0, 1.0))  # punchy off the line
-		speed = move_toward(speed, top * thr, accel * delta) if speed <= top else move_toward(speed, top, 18.0 * delta)
+		speed = move_toward(speed, top * thr, accel * delta) if speed <= top else move_toward(speed, top, (DEEP_DRAG if surface == "deep" and offroad else 18.0) * delta)
 	elif thr < -0.05:
 		if speed > 0.5:
 			speed = move_toward(speed, 0.0, 30.0 * delta)
@@ -843,7 +853,7 @@ func _probe_ground() -> void:
 	ground_normal = hit.normal
 	var c: Object = hit.collider
 	surface = str(c.get_meta("surface", "road")) if c else "road"
-	offroad = surface == "offroad"
+	offroad = surface == "offroad" or surface == "deep"
 	if c and c.has_meta("boost") and is_on_floor():
 		give_boost(float(c.get_meta("boost")))
 

@@ -1,0 +1,4 @@
+Quaternius (https://quaternius.com), CC0 1.0 Universal (public domain).
+Downloaded from Poly Pizza (https://poly.pizza), which lists each model as CC0.
+
+tree_round 1BkD9JnKrE, tree_autumn 2lRubrT6Na, tree_dark 2paAm1ja4w, tree_broad 9nvGuZlbpE, tree_tall QeYQEpgPcC, bush 92EytlU1El (poly.pizza/m/<id>)

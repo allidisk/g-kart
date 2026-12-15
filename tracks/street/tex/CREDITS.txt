@@ -1,0 +1,24 @@
+Textures from ambientCG (https://ambientcg.com), licensed CC0 1.0 Universal (public domain).
+Colour maps only, downscaled to PS2-era sizes (256px; brick 512px).
+
+stained_concrete.png  Concrete031
+brick.png             Bricks105
+stone.png             Bricks109A
+concrete.png          Concrete034
+rust_plates.png       MetalPlates013
+teal_paint.png        PaintedMetal006
+painted_rust.png      Metal041B
+road.png              Road008A
+asphalt.png           Road012A
+sidewalk.png          PavingStones128
+lot_concrete.png      Concrete042A
+grass.png             Ground037
+gravel.png            Gravel043
+planks.png            Planks037A
+siding_red.png        WoodSiding005
+siding_dark.png       WoodSiding008
+roof_metal.png        CorrugatedSteel009
+plaster.png           PaintedPlaster010
+wood_floor.png        WoodFloor043
+tiles_beige.png       Tiles139
+gym_floor.png         WoodFloor051

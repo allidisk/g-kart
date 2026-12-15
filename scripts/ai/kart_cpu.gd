@@ -592,6 +592,37 @@ func _avoid_traffic(delta: float) -> void:
 				side = -signf(bend)              # inside of a left bend is left (-)
 		want = side * lerpf(3.2, 4.2, _aggr)
 		break
+	# Road traffic (Main Street's cars): judged by how soon we'll meet it (an
+	# oncoming car closes fast). Steer to whichever side of it is nearer: the
+	# gap between the lanes, or along the kerb. Better drivers spot it sooner.
+	var dodging := false
+	if true:   # (traffic first: it hurts more than bumping a kart)
+		var warn := lerpf(1.1, 1.9, _skill)
+		var my_v := fwd * kart.speed
+		for n in get_tree().get_nodes_in_group("cpu_avoid"):
+			var ob := n as Node3D
+			var d := ob.global_position - kart.global_position
+			var half: Vector2 = ob.get_meta("half", Vector2(1.0, 2.0))
+			var ahead := d.dot(fwd) - half.y
+			if ahead < -half.y * 2.0 or absf(d.y) > 3.0:
+				continue
+			var closing := (my_v - (ob.get_meta("vel", Vector3.ZERO) as Vector3)).dot(fwd)
+			if ahead > 4.0 and (closing < 1.0 or ahead / closing > warn):
+				continue
+			var them := line.lateral(_i, ob.global_position)
+			var clear := half.x + 2.0
+			if absf(them - me) > clear + 0.5:
+				continue
+			var sg := 1.0 if them >= 0.0 else -1.0
+			var inner := them - sg * clear
+			var outer := them + sg * clear
+			var room := line.hi[_i] if sg > 0.0 else -line.lo[_i]   # (the line keeps this far in)
+			var goal := inner
+			if absf(outer - me) < absf(inner - me) and absf(outer) < room:
+				goal = outer
+			want = clampf(goal - me + _shift, -8.0, 8.0)
+			dodging = true
+			break
 	if _quirk == "block" and is_zero_approx(want):   # nobody to pass: sit in front of whoever is right behind
 		var near := 14.0
 		for o: Kart in others:
@@ -603,4 +634,4 @@ func _avoid_traffic(delta: float) -> void:
 		var b := line.bend(_i, 0.0, 30.0)
 		if absf(b) > 0.4:
 			want += -signf(b) * 1.5
-	_shift = move_toward(_shift, want, delta * 6.0)
+	_shift = move_toward(_shift, want, delta * (11.0 if dodging else 6.0))
