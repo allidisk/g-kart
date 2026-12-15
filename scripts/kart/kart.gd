@@ -84,6 +84,28 @@ const DRIFT_TURN_RAMP := 1.8
 const LOW_SPEED_TURN := 1.4
 ## Visual nose-in angle while drifting (radians).
 const DRIFT_ANGLE := 0.3
+## Bikes (a bike body: KartParts.BODIES "bike"). Inside drifters lean in and
+## carve: a tighter, snappier drift with the nose barely kicked in. Outside
+## drifters slide out like karts. Either way a bike's drift charges to tier
+## BIKE_MAX_TIER at most; wheelies make up for it on the straights.
+const BIKE_MAX_TIER := 2
+const INSIDE_TURN_WIDE := 0.45
+const INSIDE_TURN_TIGHT := 1.0
+const INSIDE_TURN_RAMP := 3.2
+const INSIDE_ANGLE := 0.1
+## How far a bike leans over: turning flat out, and on top of that drifting.
+const BIKE_LEAN := 0.26
+const BIKE_DRIFT_LEAN := [0.0, 0.42, 0.18]   # (by drift kind: -, inside, outside)
+## Wheelies (bikes only): pop one on the ground, going straight-ish, not
+## drifting. For WHEELIE_TIME s the top speed is WHEELIE_SPEED times higher
+## (it eases in over WHEELIE_RAMP s) but steering is WHEELIE_TURN of normal.
+## Down again early on a hop or drift, the brakes, a bump or any hit.
+const WHEELIE_TIME := 1.6
+const WHEELIE_SPEED := 1.06
+const WHEELIE_RAMP := 0.4
+const WHEELIE_TURN := 0.55
+const WHEELIE_MIN_SPEED := 10.0
+const WHEELIE_PITCH := 0.32
 
 @export var max_speed := 24.0
 @export var acceleration := 13.0
@@ -112,6 +134,8 @@ var steer := 0.0
 ## picking a drift's direction. NAN = not set (CPUs): use steer.
 var steer_want := NAN
 var drift_held := false
+## Pop a wheelie (bikes): held this frame (the press is what counts).
+var wheelie_held := false
 ## Held in place (race countdown): engine revs but the kart doesn't move.
 var frozen := false
 ## Being rescued after falling off the track (seconds left): the kart is
@@ -126,6 +150,12 @@ var drift_dir := 0
 var drift_charge := 0.0
 var drift_tier := 0
 var boost_time := 0.0
+## Bikes: "" (a kart), "inside" or "outside" (how it drifts). From the body.
+var bike := ""
+## Seconds of wheelie left (0 = both wheels down).
+var wheelie_time := 0.0
+var _was_wheelie_held := false
+var _wheelie_pitch := 0.0
 ## Air drafting: how long you've been in someone's wake (0..DRAFT_TIME).
 var draft := 0.0
 var spin_time := 0.0
@@ -240,6 +270,9 @@ var wall_frames := 0
 var _visual_up := Vector3.UP   # (world space: see _update_visual)
 var _visual_rest := Quaternion.IDENTITY
 var _sparks: Array[CPUParticles3D] = []
+## Inside-drift bikes: thin bright streaks scraping off the inside of the
+## lean ([left, right]), instead of the usual drift sparks.
+var _scrape: Array[CPUParticles3D] = []
 var _flames: Array[CPUParticles3D] = []
 ## Air drafting's wind streaks (shown once the charge passes DRAFT_SHOW s).
 var _wind: CPUParticles3D
@@ -308,6 +341,8 @@ func _apply_stats() -> void:
 	weight = s.weight
 	knock = 1.45 - s.weight * 0.11
 	offroad_mult = 0.4 + s.weight * 0.03
+	bike = str(KartParts.BODIES.get(parts.get("body", ""), {}).get("bike", ""))
+	offroad_mult += float(KartParts.BODIES.get(parts.get("body", ""), {}).get("offroad", 0.0))
 	var c: Array = CLASSES.get(engine_cc, CLASSES[100])
 	max_speed *= c[0]
 	acceleration *= c[1]
@@ -335,6 +370,7 @@ func _install_body(paint: Color, trim: Color) -> void:
 		body.seat.add_child(driver)
 	_sparks.clear()
 	_flames.clear()
+	_scrape.clear()
 	_smoke.clear()
 	if _wind:
 		_wind.queue_free()
@@ -372,7 +408,7 @@ var _net_fresh := false
 ## What a remote copy of this kart needs (see Race: sent ~30 times a second).
 func net_snapshot() -> Array:
 	var flags := (1 if drifting else 0) | (2 if boost_time > 0.0 else 0) | (4 if airborne else 0) \
-		| (8 if tricked else 0) | (16 if use_item else 0) | (32 if offroad else 0) | (64 if rescue_time > 0.0 else 0) | (128 if draft > DRAFT_SHOW else 0)
+		| (8 if tricked else 0) | (16 if use_item else 0) | (32 if offroad else 0) | (64 if rescue_time > 0.0 else 0) | (128 if draft > DRAFT_SHOW else 0) | (256 if wheelie_time > 0.0 else 0)
 	var out := [global_position, heading, velocity, speed, _steer_smooth, throttle, flags,
 		drift_dir, drift_tier, spin_time, _net_events.duplicate(), item_active, item_trail]
 	_net_events.clear()
@@ -396,6 +432,7 @@ func net_apply(s: Array) -> void:
 	if s.size() > 12:
 		item_trail = s[12]   # (just for the look: its own machine decides blocks)
 	draft = DRAFT_TIME * 0.6 if flags & 128 != 0 else 0.0   # (just for the wind streaks)
+	wheelie_time = 0.5 if flags & 256 != 0 else 0.0   # (just for the look)
 	# Gone (fell off, knocked out): hidden here too until it's back.
 	var gone := flags & 64 != 0
 	if gone != (rescue_time > 0.0):
@@ -607,6 +644,7 @@ func respawn() -> void:
 	wall_rub = 0.0
 	float_time = 0.0
 	spin_time = 0.0
+	wheelie_time = 0.0
 
 
 func _physics_process(delta: float) -> void:
@@ -731,6 +769,21 @@ func _physics_process(delta: float) -> void:
 		drift_tier = 0
 		drift_charge = 0.0
 
+	# Wheelies (bikes): pop one going straight; a hop, a drift, the brakes or
+	# any knock puts the front wheel back down.
+	var wpress := wheelie_held and not _was_wheelie_held
+	_was_wheelie_held = wheelie_held
+	if bike != "" and wpress and wheelie_time <= 0.0 and on_floor and not drifting and speed > WHEELIE_MIN_SPEED \
+			and spin_time <= 0.0 and hold_time <= 0.0 and not frozen:
+		wheelie_time = WHEELIE_TIME
+		_event("wheelie")
+		if _racelog:
+			print("WHEELIE %s v=%.1f" % [name, speed])
+	if wheelie_time > 0.0:
+		wheelie_time -= delta
+		if pressed or drifting or throttle < -0.05 or spin_time > 0.0 or skid_time > 0.0 or hold_time > 0.0 or bike == "":
+			wheelie_time = 0.0
+
 	# Steering.
 	var turn_input := steer
 	if spin_time > 0.0 or frozen or hold_time > 0.0:
@@ -738,18 +791,22 @@ func _physics_process(delta: float) -> void:
 	elif drifting:
 		var s := clampf(steer * drift_dir, -1.0, 1.0)  # -1 widen, +1 tighten
 		var k := (s + 1.0) * 0.5
-		_drift_turn = move_toward(_drift_turn, lerpf(DRIFT_TURN_WIDE, DRIFT_TURN_TIGHT, k), DRIFT_TURN_RAMP * delta)
+		var inside := bike == "inside"   # (carves: tighter, and snaps into it)
+		_drift_turn = move_toward(_drift_turn, lerpf(INSIDE_TURN_WIDE if inside else DRIFT_TURN_WIDE, INSIDE_TURN_TIGHT if inside else DRIFT_TURN_TIGHT, k),
+			(INSIDE_TURN_RAMP if inside else DRIFT_TURN_RAMP) * delta)
 		turn_input = drift_dir * _drift_turn
 		if on_floor:
 			drift_charge += delta * lerpf(0.65, 1.35, k) * lerpf(0.7, 1.45, turbo_stat)
 		var tier := 0
-		for i in range(3, 0, -1):
+		for i in range(3 if bike == "" else BIKE_MAX_TIER, 0, -1):
 			if drift_charge >= TIER_CHARGE[i]:
 				tier = i
 				break
 		if tier > drift_tier:
 			drift_tier = tier
 			_event("tier_up")
+	if wheelie_time > 0.0:
+		turn_input *= WHEELIE_TURN
 	if skid_time > 0.0:
 		# Skidding: the wheel fights back and forth.
 		turn_input = clampf(turn_input * 0.5 + sin(skid_time * 19.0) * 0.9, -1.4, 1.4)
@@ -774,6 +831,8 @@ func _physics_process(delta: float) -> void:
 	if boost_time > 0.0:
 		boost_time -= delta
 		top *= BOOST_SPEED
+	if wheelie_time > 0.0:
+		top *= lerpf(1.0, WHEELIE_SPEED, clampf((WHEELIE_TIME - wheelie_time) / WHEELIE_RAMP, 0.0, 1.0))
 	if tow > 0.0:
 		top *= 1.0 + tow
 	if skid_time > 0.0:
@@ -937,6 +996,7 @@ func _hit_walls(fwd: Vector3, before: float) -> void:
 			speed = before * (1.0 - loss)
 			_bump_cool = BUMP_COOLDOWN
 			_bump = clampf(into, 0.3, 1.0)
+			wheelie_time = 0.0   # (a knock drops the front wheel)
 			_event("bump")
 			if c.get_collider() is Kart:
 				bumps_kart += 1
@@ -964,20 +1024,26 @@ func _update_visual(delta: float) -> void:
 		tilt = Quaternion(axis.normalized(), Vector3.UP.angle_to(local_up))
 	var yaw := 0.0
 	if drifting:
-		yaw = -drift_dir * DRIFT_ANGLE
+		yaw = -drift_dir * (INSIDE_ANGLE if bike == "inside" else DRIFT_ANGLE)
 	if spin_time > 0.0:
 		yaw = spin_time * 14.0
 	_bump = move_toward(_bump, 0.0, delta * 3.0)
 	var want_rev := (frozen or hold_time > 0.0) and throttle > 0.5 and not finished
 	_rev = move_toward(_rev, 1.0 if want_rev else 0.0, delta * (3.5 if want_rev else 2.5))
 	var roll := _steer_smooth * clampf(speed / max_speed, 0.0, 1.0) * 0.07 + (drift_dir * 0.06 if drifting else 0.0)
+	if bike != "":   # (bikes lean right over into the turn)
+		roll = _steer_smooth * clampf(speed / max_speed, 0.0, 1.0) * BIKE_LEAN + (drift_dir * BIKE_DRIFT_LEAN[1 if bike == "inside" else 2] if drifting else 0.0)
+		if airborne or spin_time > 0.0:
+			roll *= 0.3
 	_squash_v += (-260.0 * _squash - 14.0 * _squash_v) * delta
 	_squash = clampf(_squash + _squash_v * delta, -0.25, 0.25)
 	# Drift angle, lean, spin and revving ease in on their own; the tilt
 	# (already smoothed above) goes on top as it is.
 	var rest := (Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -roll) * Basis(Vector3.RIGHT, 0.05 * _rev)).get_rotation_quaternion()   # (revving: squats, nose up)
 	_visual_rest = _visual_rest.slerp(rest, minf(delta * (30.0 if spin_time > 0.0 else 9.0), 1.0))
-	var q := tilt * _visual_rest
+	# Wheelie: the front comes up round the back wheel.
+	_wheelie_pitch = move_toward(_wheelie_pitch, WHEELIE_PITCH if wheelie_time > 0.0 else 0.0, delta * (2.2 if wheelie_time > 0.0 else 3.5))
+	var q := tilt * _visual_rest * Quaternion(Vector3.RIGHT, _wheelie_pitch)
 	if flat_time > 0.0:
 		flat_time -= delta
 		if flat_time <= 0.0:
@@ -988,6 +1054,9 @@ func _update_visual(delta: float) -> void:
 	visual.basis = Basis(q).scaled(Vector3(wide, sy, wide))
 	var ms := Time.get_ticks_msec()
 	visual.position = Vector3(sin(ms * 0.06) * _bump * 0.04 + sin(ms * 0.11) * 0.014 * _rev, absf(sin(ms * 0.083)) * 0.012 * _rev, 0.0)
+	if _wheelie_pitch > 0.001:
+		var rear := Vector3(0, 0, body.rear_z)
+		visual.position += Basis(tilt * _visual_rest) * (rear - Basis(Vector3.RIGHT, _wheelie_pitch) * rear)
 	_anim_dt += delta
 	# The moving parts and the driver only need posing for frames that get
 	# drawn (physics runs 120 times a second), in steps no longer than 1/40 s.
@@ -1003,8 +1072,16 @@ func _update_visual(delta: float) -> void:
 
 	var tier_col: Color = TIER_COLORS[drift_tier]
 	for s in _sparks:
-		s.emitting = drifting and on_ground() and drift_tier > 0
+		s.emitting = drifting and on_ground() and drift_tier > 0 and _scrape.is_empty()
 		s.color = tier_col
+	# Inside drifters: the inside of the lean scrapes the road. A thin gold
+	# trickle at first, then a full spray in the tier's colour.
+	for i in _scrape.size():
+		var s := _scrape[i]
+		s.emitting = drifting and on_ground() and drift_dir == (-1 if i == 0 else 1)
+		s.color = Color(1.0, 0.72, 0.15) if drift_tier == 0 else tier_col
+		s.scale_amount_min = 0.55 if drift_tier == 0 else 0.8
+		s.scale_amount_max = 0.85 if drift_tier == 0 else 1.3
 	for f in _flames:
 		f.emitting = boost_time > 0.0
 	# Air drafting: wind streaks round the kart, thicker as the charge builds.
@@ -1026,8 +1103,20 @@ func _update_visual(delta: float) -> void:
 			"tricking": tricked,
 			"events": _events.duplicate(),
 			"finished": finished and won,   # (the driver's cue for a victory pose)
+			"bike": bike,
+			"wheelie": _wheelie_pitch / WHEELIE_PITCH,
+			"lean": roll,
 		}, delta)
 	_events.clear()
+
+
+## This kart's drift range (share of full steering): widest and tightest.
+func drift_wide() -> float:
+	return INSIDE_TURN_WIDE if bike == "inside" else DRIFT_TURN_WIDE
+
+
+func drift_tight() -> float:
+	return INSIDE_TURN_TIGHT if bike == "inside" else DRIFT_TURN_TIGHT
 
 
 func on_ground() -> bool:
@@ -1090,6 +1179,8 @@ func _make_particles() -> void:
 		p.mesh = mesh
 		m.add_child(p)
 		_sparks.append(p)
+	if bike == "inside":
+		_make_scrape()
 	# Tyre smoke: pale puffs that billow up behind the rear wheels and fade.
 	for m: Marker3D in [body.rear_wheel_l, body.rear_wheel_r]:
 		var sm := CPUParticles3D.new()
@@ -1154,6 +1245,48 @@ func _make_particles() -> void:
 		_flames.append(f)
 	_make_wind()
 
+
+
+## Inside-drift bikes' scraping sparks: one emitter under each side of the
+## bike (low, by the footpeg), so they lean with it and the inside one sits
+## right on the road. Thin streaks, stretched along their flight, glowing.
+func _make_scrape() -> void:
+	for side: float in [-1.0, 1.0]:
+		var p := CPUParticles3D.new()
+		p.name = "Scrape"
+		p.emitting = false
+		p.amount = 90
+		p.lifetime = 0.36
+		p.local_coords = false
+		# Back and out from the inside, a little up, then they drop.
+		p.direction = Vector3(side * 0.6, 0.35, 1.0).normalized()
+		p.spread = 22.0
+		p.initial_velocity_min = 6.0
+		p.initial_velocity_max = 12.0
+		p.gravity = Vector3(0, -22, 0)
+		p.particle_flag_align_y = true   # (each streak points the way it flies)
+		p.scale_amount_min = 0.7
+		p.scale_amount_max = 1.2
+		var shrink := Curve.new()
+		shrink.add_point(Vector2(0, 1))
+		shrink.add_point(Vector2(1, 0.2))
+		p.scale_amount_curve = shrink
+		var fade := Gradient.new()
+		fade.set_color(0, Color(1, 1, 1, 1))
+		fade.set_color(1, Color(1, 0.6, 0.2, 0))
+		p.color_ramp = fade
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.06, 0.45, 0.06)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mesh.material = mat
+		p.mesh = mesh
+		p.position = Vector3(side * 0.2, 0.06, 0.15)
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(p)
+		_scrape.append(p)
 
 ## Off the track for good (fell off, or strayed far): vanish in a puff,
 ## then drop back onto the road a moment later (see rescue_time).

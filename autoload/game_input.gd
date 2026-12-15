@@ -3,10 +3,10 @@ extends Node
 ## controller from the first run.
 ##
 ## Keyboard: W/Up accelerate, S/Down brake/reverse, A/D or Left/Right steer,
-##           Space or Shift hop/drift, E or Ctrl use item, Q look back, F1 swap driver, R reset kart,
+##           Space or Shift hop/drift, F or Alt wheelie (bikes), E or Ctrl use item, Q look back, F1 swap driver, R reset kart,
 ##           Esc or P pause.
 ## Controller: A / RT accelerate, B / LT brake, left stick or D-pad steer,
-##             RB hop/drift, LB use item, X or Y look back, Back reset kart, Start pause.
+##             RB hop/drift, stick up or D-pad up wheelie (bikes), LB use item, X or Y look back, Back reset kart, Start pause.
 ##             Menus: A confirm, B back, D-pad or left stick to move.
 
 const DEADZONE := 0.2
@@ -20,6 +20,7 @@ const KEYS := {
 	"steer_left": [KEY_A, KEY_LEFT],
 	"steer_right": [KEY_D, KEY_RIGHT],
 	"drift": [KEY_SPACE, KEY_SHIFT],
+	"wheelie": [KEY_F, KEY_ALT],
 	"use_item": [KEY_E, KEY_CTRL],
 	"look_back": [KEY_Q],
 	"aim_back": [],   # (the stick pulled down: see AXES)
@@ -34,6 +35,7 @@ const BUTTONS := {
 	"steer_left": [JOY_BUTTON_DPAD_LEFT],
 	"steer_right": [JOY_BUTTON_DPAD_RIGHT],
 	"drift": [JOY_BUTTON_RIGHT_SHOULDER],
+	"wheelie": [JOY_BUTTON_DPAD_UP],
 	"use_item": [JOY_BUTTON_LEFT_SHOULDER],
 	"look_back": [JOY_BUTTON_X, JOY_BUTTON_Y],
 	"reset_kart": [JOY_BUTTON_BACK],
@@ -53,6 +55,7 @@ const AXES := {
 	"accelerate": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 	"brake": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 	"aim_back": [JOY_AXIS_LEFT_Y, 1.0],
+	"wheelie": [JOY_AXIS_LEFT_Y, -1.0],   # (pushed right up: see KartPlayerInput)
 }
 
 

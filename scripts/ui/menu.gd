@@ -680,7 +680,7 @@ func _refresh_build(rebuild: bool) -> void:
 		var name_l := _slot_cards[i].find_child("Name", true, false) as Label
 		name_l.text = ("<  %s  >" % part.name) if on else str(part.name)
 		name_l.add_theme_color_override("font_color", UIStyle.GOLD if on else Color.WHITE)
-		(_slot_cards[i].find_child("Desc", true, false) as Label).text = part.desc
+		(_slot_cards[i].find_child("Desc", true, false) as Label).text = KartParts.describe(slot, _build[slot])
 	var final := KartParts.stats(def, _build)
 	for s in STATS.size():
 		var key: String = STATS[s][1]

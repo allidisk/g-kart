@@ -398,7 +398,7 @@ func _fill_card(i: int) -> void:
 	for r in ROWS.size():
 		var what: String = ROWS[r]
 		var on: bool = int(s.row) == r and not s.ready
-		var text: String = def.display_name if what == "driver" else str(KartParts.table(what)[s.build[what]].name)
+		var text: String = def.display_name if what == "driver" else KartParts.short_name(what, s.build[what])
 		var row := PanelContainer.new()
 		var rsb := UIStyle.panel_box(col if on else Color(0, 0, 0, 0), 10, 3 if on else 0, Color(1, 1, 1, 0.12) if on else Color(1, 1, 1, 0.04))
 		rsb.shadow_size = 0

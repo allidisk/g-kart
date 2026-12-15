@@ -546,6 +546,8 @@ func _update_drift(delta: float) -> void:
 	_drift.modulate.a = move_toward(_drift.modulate.a, want, delta * (6.0 if want > 0.0 else 3.0))
 	if not k.drifting:
 		return
+	# (A bike's drift stops at tier 2: its third pip isn't there.)
+	_drift_pips[2].visible = k.bike == ""
 	for i in 3:
 		var lo: float = Kart.TIER_CHARGE[i]
 		var hi: float = Kart.TIER_CHARGE[i + 1]

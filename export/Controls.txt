@@ -8,6 +8,7 @@ KEYBOARD
   Hop / drift ........... Space or Shift (hold while turning to drift;
                           let go for a mini-turbo)
   Trick ................. Space or Shift in the air, just off a ramp
+  Wheelie (bikes) ....... F or Alt on a straight
   Use item .............. E or Ctrl
   Look behind ........... Q
   Back on the track ..... R
@@ -24,6 +25,7 @@ CONTROLLER (Xbox layout; PlayStation and Switch pads work the same)
   Steer ................. Left stick or D-pad
   Hop / drift ........... Right Bumper (RB)
   Trick ................. RB in the air, just off a ramp
+  Wheelie (bikes) ....... Push the left stick straight up, or D-pad up
   Use item .............. Left Bumper (LB)
   Look behind ........... X or Y
   Back on the track ..... Back / View
@@ -43,6 +45,12 @@ ITEMS THAT USE THE BUTTON DIFFERENTLY
                           Paper Plane, Sprout Swarm).
   Captain's Whistle ..... hold the item button to grow the ring, let go to pull.
   Beat Boost ............ tap the item button on the beat.
+
+BIKES
+  Pick a bike body in the kart builder. Inside-drift bikes lean in and carve
+  tight lines; outside-drift bikes slide out like karts. A bike's drift only
+  charges to the second mini-turbo (orange), but on a straight it can pop a
+  wheelie for extra speed: a hop, drift, the brakes or any bump puts it down.
 
 UNLOCKING DRIVERS AND KARTS
   Finish races to unlock more: something new every 4 races, in any mode and

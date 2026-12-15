@@ -12,6 +12,7 @@ extends Node3D
 ##   Grand Prix: the next race of the cup, --cup=<id> to start one; see GrandPrix)
 ##   --launch=<s> (test the start boost: as if you held accelerate from s seconds before GO)
 ##   --build=<body>,<wheels>,<exhaust> (your kart's parts, for testing builds)
+##   --cpubikes (testing: every CPU rides a bike, one of each in turn)
 ##   --clip (no HUD, TV camera: for recording menu videos, see tools/make_clips.sh;
 ##   --clip=attract cuts between all the racers, for the title attract reel)
 
@@ -201,7 +202,12 @@ func _ready() -> void:
 		# slotted in mid-grid with their own build.
 		for i in roster.size():
 			if i != mine and not time_trial:
-				grid.append([roster[i], {}, "cpu", 0])
+				var cpu_build := {}
+				if args.has("cpubikes"):
+					var bikes := KartParts.BODIES.keys().filter(func(id: String) -> bool: return KartParts.BODIES[id].has("bike"))
+					cpu_build = KartParts.signature(roster[i].id)
+					cpu_build.body = bikes[grid.size() % bikes.size()]
+				grid.append([roster[i], cpu_build, "cpu", 0])
 		var my_build: Dictionary = GameSettings.builds.get(roster[mine].id, {})
 		if args.has("build"):   # debug: --build=body,wheels,exhaust
 			var b := str(args.build).split(",")
@@ -221,6 +227,8 @@ func _ready() -> void:
 		k.name = "Kart_" + def.id
 		k.engine_cc = cc
 		k.setup(def, grid[slot][1])
+		if role == "me" and args.has("forcebike"):   # (testing: kart vs bike handling, same stats)
+			k.bike = "" if str(args.forcebike) == "none" else str(args.forcebike)
 		k.remote = role == "remote"
 		add_child(k)
 		if battle:

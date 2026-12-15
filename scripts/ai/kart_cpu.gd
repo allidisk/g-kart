@@ -124,6 +124,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	kart.wheelie_held = false   # (a press is one frame: see _drive_drift)
 	if line == null or kart.frozen:
 		kart.throttle = grid_throttle  # revving on the grid (the race times it)
 		kart.steer = 0.0
@@ -520,7 +521,7 @@ func _drive_drift(delta: float, want_turn: float) -> void:
 		var dir := float(kart.drift_dir)
 		# Map the turn we need onto the drift's range (widen .. tighten).
 		var wt := want_turn * dir
-		var k := (wt - Kart.DRIFT_TURN_WIDE) / (Kart.DRIFT_TURN_TIGHT - Kart.DRIFT_TURN_WIDE)
+		var k := (wt - kart.drift_wide()) / (kart.drift_tight() - kart.drift_wide())
 		kart.steer = clampf(2.0 * k - 1.0, -1.0, 1.0) * dir
 		# Give up only if the line keeps wanting the other way (a moment's
 		# overshoot is fine: widening the drift sorts it out).
@@ -542,13 +543,17 @@ func _drive_drift(delta: float, want_turn: float) -> void:
 	kart.steer = clampf(want_turn, -1.0, 1.0)
 	kart.drift_held = false
 	_cant_t = 0.0
+	# On a bike, on a straight: pop a wheelie now and then (better riders more often).
+	if kart.bike != "" and kart.wheelie_time <= 0.0 and speed_ok and absf(line.bend(_i, 0.0, 45.0)) < 0.1 and absf(want_turn) < 0.2 \
+			and _rng.randf() < delta * lerpf(0.15, 1.2, _skill):
+		kart.wheelie_held = true
 	_drift_cool -= delta
 	# A corner too tight to hold a drift round (the station's square ones)?
 	# Just steer through it.
 	var tightest := 0.0
 	for s in int(18.0 / line.spacing):
 		tightest = maxf(tightest, line.curv_avg(_i + s))
-	var drift_fits := tightest * kart.speed / maxf(kart.handling, 0.1) < Kart.DRIFT_TURN_TIGHT * 0.85
+	var drift_fits := tightest * kart.speed / maxf(kart.handling, 0.1) < kart.drift_tight() * 0.85
 	# Start a drift for a big enough bend, once already turning in, if this
 	# driver fancies it.
 	var threshold := lerpf(0.62, 0.36, _drift_love)
@@ -557,7 +562,7 @@ func _drive_drift(delta: float, want_turn: float) -> void:
 		if _log:
 			print("HOP %-11s ahead=%.2f v=%.1f" % [id, ahead, kart.speed])
 		var top := 1 + int(round(_drift_love * _skill * 2.2))
-		_drift_goal = clampi(top - (1 if _rng.randf() < 0.3 else 0), 1, 3)
+		_drift_goal = clampi(top - (1 if _rng.randf() < 0.3 else 0), 1, 3 if kart.bike == "" else Kart.BIKE_MAX_TIER)
 
 
 func _rubber_band() -> void:

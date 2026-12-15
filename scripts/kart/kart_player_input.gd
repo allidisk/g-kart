@@ -27,6 +27,7 @@ func _physics_process(delta: float) -> void:
 		kart.steer = _steer
 		kart.steer_want = 0.0
 		kart.drift_held = false
+		kart.wheelie_held = false
 		kart.use_item = false
 		kart.aim_back = false
 		return
@@ -37,6 +38,8 @@ func _physics_process(delta: float) -> void:
 	kart.steer = _steer
 	kart.steer_want = want
 	kart.drift_held = GameInput.pressed("drift", device)
+	# (The stick pushed right up, not just leaning up while steering.)
+	kart.wheelie_held = GameInput.strength("wheelie", device) > 0.85
 	kart.use_item = GameInput.pressed("use_item", device)
 	kart.aim_back = GameInput.pressed("look_back", device) or GameInput.pressed("brake", device) \
 		or GameInput.strength("aim_back", device) > 0.5

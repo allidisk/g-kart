@@ -128,6 +128,8 @@ func _on_event(e: String) -> void:
 			_once("spin", 0.5)
 		"slingshot":   # (air drafting: out of the wake with a boost)
 			Sfx.at(self, "boost", 0.0 if loud else CPU_SHOTS_DB, 1.3, true)
+		"wheelie":     # (a bike's front comes up: a low rising whoop)
+			Sfx.at(self, "boost", -3.0 if loud else CPU_SHOTS_DB, 0.7, true)
 
 
 func _once(sound: String, cooldown: float) -> void:

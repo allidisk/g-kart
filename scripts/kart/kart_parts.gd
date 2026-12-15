@@ -36,6 +36,20 @@ const BODIES := {
 	"dump_truck": {"name": "Dump Truck", "desc": "A bed full of dirt swings the back out: huge mini-turbos.", "stats": [0, -1, -1, 1, 1], "tail": 0.52},
 	"armoured": {"name": "Armoured Truck", "desc": "Plated all round. Quick on the straights, slow out of the gate.", "stats": [1, -2, 0, 2, -1], "tail": 0.26},
 	"leap_star": {"name": "Leap Star", "desc": "Ride a star. Fast, floaty, and its mini-turbos are out of this world.", "stats": [1, 0, -1, -2, 2], "tail": 0.04},
+	# Bikes (BikeParts draws them): "bike" = how they drift, "inside" (lean in
+	# and carve) or "outside" (slide out like a kart). "front": the front axle's z.
+	"scooter": {"name": "Scooter", "desc": "Step-through and zippy: quick off the line, not much top end.", "stats": [-1, 2, 1, -2, 0], "bike": "outside", "tail": -0.1},
+	"sport": {"name": "Sport Bike", "desc": "Low, sharp and fast. Leans right into the corners, but it gets knocked about.", "stats": [1, 0, 1, -2, 0], "bike": "inside", "tail": 0.0},
+	"chopper": {"name": "Chopper", "desc": "Long, low and heavy. Flat out once it's rolling; getting it rolling is the trouble.", "stats": [2, -2, -1, 1, 0], "bike": "outside", "tail": 0.06, "front": -1.02},
+	"dirt": {"name": "Dirt Bike", "desc": "Tall and springy: the grass and dirt barely slow it down.", "stats": [0, 1, 1, -1, -1], "bike": "inside", "tail": 0.0, "offroad": 0.15},
+	"stick_bike": {"name": "Stick Bike", "desc": "One giant hockey stick, a puck to sit on and a net on the back. Quick and sharp.", "stats": [1, 0, 0, -1, 0], "bike": "inside", "tail": 0.12, "fork": false},
+	"patrol_moped": {"name": "Patrol Moped", "desc": "Museum security's glossy moped. Turns on a dime, gets knocked about.", "stats": [-1, 1, 2, -2, 0], "bike": "inside", "tail": 0.0},
+	"broom": {"name": "Broom Rider", "desc": "The janitor's broom, on wheels. Light and twitchy, with sweeping mini-turbos.", "stats": [0, 1, -1, -1, 1], "bike": "outside", "tail": 0.3},
+	"jet_skiff": {"name": "Jet Skiff", "desc": "The crew's jet ski, sail and all, up on wheels. Fast and steady.", "stats": [1, -1, 0, 0, 0], "bike": "outside", "tail": 0.08},
+	"pizza_scooter": {"name": "Pizza Scooter", "desc": "Cold pizza, delivered fast. Zippy, with a warmer box on the back.", "stats": [-1, 2, 0, -1, 0], "bike": "outside", "tail": 0.2},
+	"boom_mic": {"name": "Boom Mic", "desc": "The studio's boom pole, fluffy mic out front. Fast and sharp, small mini-turbos.", "stats": [1, 0, 1, -1, -1], "bike": "inside", "tail": 0.16},
+	"swat_moto": {"name": "Swat Moto", "desc": "An armoured police bike. Heavy and hard to shove, slow off the line.", "stats": [1, -2, 0, 2, -1], "bike": "outside", "tail": 0.12},
+	"crook": {"name": "Crook", "desc": "A shepherd's crook with a woolly saddle. Steers sweetly, never in a rush.", "stats": [-1, 1, 1, -1, 0], "bike": "inside", "tail": 0.06},
 }
 
 const WHEELS := {
@@ -67,18 +81,18 @@ const SIGNATURE := {
 	"orange_guy": {"body": "resurfacer", "wheels": "pucks", "exhaust": "goal_horn"},
 	"blue_guy": {"body": "hot_rod", "wheels": "pucks", "exhaust": "goal_horn"},
 	"gobby": {"body": "bumper", "wheels": "monster", "exhaust": "goal_horn"},
-	"drakos": {"body": "hot_rod", "wheels": "slicks", "exhaust": "rocket"},
-	"aero_guard": {"body": "patrol", "wheels": "bubbles", "exhaust": "vents"},
-	"hop": {"body": "book_cart", "wheels": "cardboard", "exhaust": "boombox"},
+	"drakos": {"body": "stick_bike", "wheels": "slicks", "exhaust": "rocket"},
+	"aero_guard": {"body": "patrol_moped", "wheels": "bubbles", "exhaust": "vents"},
+	"hop": {"body": "broom", "wheels": "cardboard", "exhaust": "boombox"},
 	"binn": {"body": "book_cart", "wheels": "standard", "exhaust": "boombox"},
-	"captain": {"body": "seed_rocket", "wheels": "seeds", "exhaust": "watering_can"},
+	"captain": {"body": "jet_skiff", "wheels": "seeds", "exhaust": "watering_can"},
 	"share_dude": {"body": "sofa", "wheels": "casters", "exhaust": "muffler"},
 	"tingot": {"body": "clicker", "wheels": "tokens", "exhaust": "confetti"},
-	"contestant": {"body": "clicker", "wheels": "tokens", "exhaust": "twin"},
+	"contestant": {"body": "boom_mic", "wheels": "tokens", "exhaust": "twin"},
 	"helbob": {"body": "bumper", "wheels": "tokens", "exhaust": "confetti"},
 	"kip": {"body": "lantern_cart", "wheels": "seeds", "exhaust": "muffler"},
 	"construction": {"body": "bulldozer", "wheels": "monster", "exhaust": "twin"},
-	"swat": {"body": "armoured", "wheels": "standard", "exhaust": "goal_horn"},
+	"swat": {"body": "swat_moto", "wheels": "standard", "exhaust": "goal_horn"},
 	"robin": {"body": "leap_star", "wheels": "bubbles", "exhaust": "rocket"},
 	"jojo": {"body": "hot_rod", "wheels": "slicks", "exhaust": "boombox"},
 	"nai": {"body": "classic", "wheels": "bubbles", "exhaust": "confetti"},
@@ -88,6 +102,20 @@ const SIGNATURE := {
 }
 const DEFAULT := {"body": "classic", "wheels": "standard", "exhaust": "twin"}
 const SLOTS := ["body", "wheels", "exhaust"]
+
+
+## A part's description for the builder (bikes say how they drift first).
+static func describe(slot: String, id: String) -> String:
+	var part: Dictionary = table(slot)[id]
+	if part.has("bike"):
+		return "Bike, %s drift. %s" % [part.bike, part.desc]
+	return str(part.desc)
+
+
+## A part's name for small cards (bikes say which way they drift).
+static func short_name(slot: String, id: String) -> String:
+	var part: Dictionary = table(slot)[id]
+	return "%s (%s)" % [part.name, part.bike] if part.has("bike") else str(part.name)
 
 
 static func signature(id: String) -> Dictionary:
@@ -171,6 +199,9 @@ static func _glass(color: Color) -> StandardMaterial3D:
 # x = +-0.58, z = -0.62 (front) and +0.58 (rear).
 
 static func build_body(id: String, c: Node3D, m: Dictionary) -> void:
+	if BODIES.has(id) and BODIES[id].has("bike"):
+		BikeParts.build(id, c, m)
+		return
 	var p: Material = m.paint
 	var d: Material = m.dark
 	match id:
