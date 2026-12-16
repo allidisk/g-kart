@@ -90,6 +90,8 @@ var _track_preview: VideoStreamPlayer
 var _track_desc: Label
 var _track_extra: Label
 var _track_hint: Label
+## Grand Prix, VS Race and Time Trial pick on this (crests left, tracks right).
+var _cupsel: CupSelect
 ## Battle: picking the "game" first, then the "arena".
 var _battle_step := "game"
 
@@ -246,6 +248,8 @@ func _process(delta: float) -> void:
 	match _screen:
 		"mode":
 			_handle_mode_input()
+		"cups":
+			_cupsel.handle_input()
 		"track":
 			_handle_track_input()
 		"select":
@@ -823,6 +827,8 @@ func _show_mode(instant: bool) -> void:
 	_stage_frame.visible = false
 	_build_ui.visible = false
 	_tracks.visible = false
+	if _cupsel:
+		_cupsel.close()
 	_modes.visible = true
 	_mode_head.text = "Split screen, %d players  -  Choose a mode" % GameSettings.party.size() if GameSettings.is_split() else "Choose a mode"
 	if GameSettings.is_split() and not MODES[_mode_sel].id in PARTY_MODES:
@@ -960,6 +966,9 @@ func _track_items() -> Array:
 	var out: Array = []
 	for c: Dictionary in GrandPrix.CUPS:
 		var names: Array = (c.tracks as Array).map(func(t: String) -> String: return str(TrackList.info(t).name))
+		if not Unlocks.cup_open(str(c.id)):   # (no peeking: no tracks, no video)
+			out.append({"id": c.id, "name": c.name, "clip": "", "locked": true, "desc": Unlocks.cup_hint(str(c.id))})
+			continue
 		out.append({"id": c.id, "name": c.name, "clip": TrackList.info(str(c.tracks[0])).clip,
 			"desc": "%d %s: %s." % [names.size(), "race" if names.size() == 1 else "races", ", then ".join(names)]})
 	return out
@@ -970,6 +979,8 @@ func _track_items() -> Array:
 func _make_tracks() -> void:
 	_tracks = _full(Control.new())
 	_tracks.visible = false
+	if _cupsel:
+		_cupsel.close()
 	_ui.add_child(_tracks)
 	_track_head = UIStyle.small_label("Choose a track", 44, Color.WHITE)
 	_track_head.position = Vector2(48, 30)
@@ -985,6 +996,10 @@ func _make_tracks() -> void:
 	_track_scroll.add_child(_track_list)
 	_build_track_cards()
 	_make_track_preview()
+	_cupsel = CupSelect.new()
+	_ui.add_child(_cupsel)
+	_cupsel.back.connect(func() -> void: _show_mode(false))
+	_cupsel.chosen.connect(_on_cup_chosen)
 
 
 ## (Re)builds the cards for whatever _track_items() lists now.
@@ -1028,6 +1043,13 @@ func _build_track_cards() -> void:
 		name_l.name = "Name"
 		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		mc.add_child(name_l)
+		if tr.get("locked", false):
+			card.modulate = Color(1, 1, 1, 0.55)
+			var lock := UIStyle.small_label("LOCKED", 22, UIStyle.ICE)
+			lock.name = "Lock"
+			lock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			lock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			mc.add_child(lock)
 		card.mouse_entered.connect(func() -> void:
 			if _screen == "track":
 				_track_to(i))
@@ -1081,6 +1103,9 @@ func _make_track_preview() -> void:
 
 
 func _show_track(instant: bool) -> void:
+	if GameSettings.mode == "grand_prix" or _racing_mode():
+		_show_cups()
+		return
 	_screen = "track"
 	_title.visible = false
 	_modes.visible = false
@@ -1147,6 +1172,11 @@ func _track_to(i: int) -> void:
 
 
 func _choose_track() -> void:
+	if _track_items()[_track_sel].get("locked", false):
+		Sfx.ui("ui_error")
+		UIStyle.pop(_track_cards[_track_sel], 1.04)
+		UIStyle.pop(_track_desc, 1.08)
+		return
 	Sfx.ui("ui_ok")
 	var id := str(_track_items()[_track_sel].id)
 	if GameSettings.mode == "battle" and _battle_step == "game":
@@ -1172,11 +1202,39 @@ func _choose_track() -> void:
 	_show_select(false)
 
 
+
+## The cup select screen (Grand Prix, VS Race, Time Trial).
+func _show_cups() -> void:
+	_screen = "cups"
+	for c: Control in [_title, _modes, _select, _stage_frame, _build_ui, _tracks]:
+		c.visible = false
+	_preview.stop()
+	_track_preview.stop()
+	if GameSettings.mode == "grand_prix":
+		_cupsel.open("grand_prix", GrandPrix.cup)
+	else:
+		var cup := _race_cup if _race_cup != "" else _cup_of(GameSettings.track)
+		_cupsel.open(GameSettings.mode, cup, GameSettings.track, _race_step == "track")
+
+
+func _on_cup_chosen(cup: String, track: String) -> void:
+	if GameSettings.mode == "grand_prix":
+		GrandPrix.cup = cup   # (the cup starts when you hit LET'S GO)
+	else:
+		_race_cup = cup
+		_race_step = "track"
+		GameSettings.track = track
+	if GameSettings.is_split():   # (everyone has picked already: straight to the race)
+		_go_party()
+		return
+	_show_select(false)
+
 ## Split screen: the join screen (players pick their own driver and kart there).
 func _show_party() -> void:
 	_screen = "party"
 	for c: Control in [_title, _modes, _tracks, _select, _stage_frame, _build_ui]:
 		c.visible = false
+	_cupsel.close()
 	_preview.stop()
 	var panel := PartyPanel.new()
 	panel.done.connect(func() -> void:
@@ -1198,6 +1256,8 @@ var _wait_release := false
 func _go_party() -> void:
 	_screen = "go"
 	_tracks.visible = false
+	if _cupsel:
+		_cupsel.close()
 	Sfx.ui("ui_start")
 	if GameSettings.mode == "grand_prix":
 		GrandPrix.start(GrandPrix.cup)
@@ -1249,7 +1309,9 @@ func _refresh_track() -> void:
 		_track_cards[i].z_index = 1 if on else 0
 	_scroll_tracks()
 	_track_desc.text = tr.desc
-	if _racing_mode() and _race_step == "cup":
+	if tr.get("locked", false):
+		_track_extra.text = "Locked  -  %d new tracks inside" % GrandPrix.cup_info(str(tr.id)).tracks.size()
+	elif _racing_mode() and _race_step == "cup":
 		var ids: Array = GrandPrix.cup_info(str(tr.id)).tracks
 		var names: PackedStringArray = []
 		for t: String in ids:
@@ -1382,6 +1444,8 @@ func _show_title() -> void:
 	_build_ui.visible = false
 	_modes.visible = false
 	_tracks.visible = false
+	if _cupsel:
+		_cupsel.close()
 	_preview.stop()
 	_art_t = 0.0
 	_next_art_pair()
@@ -1395,6 +1459,8 @@ func _show_select(instant: bool) -> void:
 	_build_ui.visible = false
 	_modes.visible = false
 	_tracks.visible = false
+	if _cupsel:
+		_cupsel.close()
 	_track_preview.stop()
 	_preview.stop()
 	var m: Dictionary = MODES[_mode_sel]

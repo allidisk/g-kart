@@ -56,6 +56,12 @@ UNLOCKING DRIVERS AND KARTS
   Finish races to unlock more: something new every 4 races, in any mode and
   wherever you place. Driver select shows how many are left until the next one.
 
+UNLOCKING CUPS
+  Win a trophy (finish a Grand Prix in the top 3) in both the Handy Cup and the
+  Clicker Cup to open the Rainbow Cup. A trophy in the Rainbow Cup opens the
+  Star Cup. Their tracks open in VS Race and Time Trial at the same time.
+  Online, the track vote only offers cups that everyone in the lobby has opened.
+
 SPLIT SCREEN (2 to 8 players on one PC)
   1. Plug in a controller for each player (one player can use the keyboard).
   2. Split Screen: everyone presses A (or Enter) to join, picks a driver and

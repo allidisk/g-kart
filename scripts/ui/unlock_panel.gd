@@ -7,11 +7,13 @@ extends Control
 signal closed
 
 const SPEED_LINES := preload("res://shaders/speed_lines.gdshader")
+const CUP_SCALE := 0.55   # (the trophy on the plinth)
 
 var _queue: Array[Dictionary] = []
 var _stage: SubViewport
 var _spin: Node3D
 var _kart: Kart
+var _cup: Node3D   # (a new cup: its gold trophy on the plinth)
 var _top: Label
 var _name: Label
 var _sub: Label
@@ -97,6 +99,12 @@ func _next() -> void:
 		queue_free()
 		return
 	var u: Dictionary = _queue.pop_front()
+	if _cup:
+		_cup.queue_free()
+		_cup = null
+	if u.has("cup"):
+		_show_cup(str(u.cup))
+		return
 	var who := str(u.get("driver", GameSettings.driver if GameSettings.driver != "" else Roster.all()[0].id))
 	var def := Roster.find(who)
 	if _kart:
@@ -126,6 +134,24 @@ func _next() -> void:
 		_kart.voice.say("select")
 	_t = 0.0
 
+
+## A cup opened: its gold trophy turns on the plinth.
+func _show_cup(id: String) -> void:
+	if _kart:
+		_kart.queue_free()
+		_kart = null
+	var info := GrandPrix.cup_info(id)
+	_cup = Trophy.make(0, str(info.name), str(info.get("topper", "star")))
+	_spin.add_child(_cup)
+	_cup.scale = Vector3.ONE * 0.3
+	create_tween().tween_property(_cup, "scale", Vector3.ONE * CUP_SCALE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_spin.rotation.y = -0.5
+	_top.text = "NEW CUP!"
+	_name.text = str(info.name)
+	_sub.text = "%d new tracks, open in Grand Prix, VS Race and Time Trial" % (info.tracks as Array).size()
+	UIStyle.pop(_top, 1.6)
+	Sfx.ui("ui_start")
+	_t = 0.0
 
 func _process(delta: float) -> void:
 	_t += delta

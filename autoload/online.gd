@@ -302,7 +302,7 @@ func _reset() -> void:
 
 func _me() -> Dictionary:
 	var d := GameSettings.driver if GameSettings.driver != "" else Roster.all()[0].id
-	return {"name": my_name, "driver": d, "build": GameSettings.builds.get(d, {})}
+	return {"name": my_name, "driver": d, "build": GameSettings.builds.get(d, {}), "cups": Unlocks.open_cups()}
 
 
 func _on_connected_to_host() -> void:
@@ -333,7 +333,7 @@ func _on_hello(from: int, data: Dictionary) -> void:
 	if not players.has(from) and players.size() >= MAX_PLAYERS:
 		return
 	var first := not players.has(from)
-	players[from] = {"name": str(data.get("name", "Player")).substr(0, 20), "driver": str(data.get("driver", "")), "build": data.get("build", {})}
+	players[from] = {"name": str(data.get("name", "Player")).substr(0, 20), "driver": str(data.get("driver", "")), "build": data.get("build", {}), "cups": data.get("cups", [])}
 	send(0, &"players", players)
 	players_changed.emit()
 	if first:
@@ -471,10 +471,11 @@ func _draw_vote() -> void:
 			start_race(track, cc))
 
 
+## (Races: only tracks in cups everyone in the lobby has opened.)
 ## What can be voted for: the tracks, or (a battle) the arenas.
 func vote_ids() -> Array[String]:
 	if vote_mode != "battle":
-		return TrackList.ids()
+		return Array(TrackList.ids().filter(func(t: String) -> bool: return _all_have(t)), TYPE_STRING, "", null)
 	var out: Array[String] = []
 	for a: Dictionary in TrackList.ARENAS:
 		out.append(str(a.id))
@@ -688,3 +689,17 @@ func set_my_name(n: String) -> void:
 	cfg.save(NAME_FILE)
 	if is_online():
 		update_me()
+
+
+## Has everyone in the lobby opened the cup this track is in?
+func _all_have(track: String) -> bool:
+	var cup := ""
+	for c: Dictionary in GrandPrix.CUPS:
+		if track in (c.tracks as Array):
+			cup = str(c.id)
+	if cup == "":
+		return true
+	for pid: int in players:
+		if not (players[pid].get("cups", []) as Array).has(cup):
+			return false
+	return true

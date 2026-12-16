@@ -186,6 +186,10 @@ func _ui(table: Array) -> void:
 		if mine and you < 0:   # (split screen: the best placed player)
 			you = i
 			_you = i
+			# Keep the trophy (it may open a cup). A test run on autopilot doesn't.
+			var args := OS.get_cmdline_user_args()
+			if not args.has("--autopilot") or args.has("--countraces"):
+				Unlocks.cup_done(GrandPrix.cup, i)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
 		v.add_child(h)

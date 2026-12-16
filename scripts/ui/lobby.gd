@@ -243,8 +243,10 @@ func _refresh() -> void:
 			"vote":
 				var battle := Online.vote_mode == "battle"
 				_head.text = "Vote for an arena" if battle else "Vote for a track"
+				var can := Online.vote_ids()   # (races: only cups everyone has opened)
 				for t: Dictionary in (TrackList.ARENAS if battle else TrackList.TRACKS):
-					_row("t:" + str(t.id), str(t.name))
+					if can.has(str(t.id)):
+						_row("t:" + str(t.id), str(t.name))
 				_row("t:" + Online.RANDOM, "Random")
 				_set_status(("%s, %s.  " % [_game_name(), BattleRules.teams_text(Online.lobby_teams)] if battle else "")
 					+ "Every vote goes into a pool, and one is drawn.", UIStyle.ICE)
