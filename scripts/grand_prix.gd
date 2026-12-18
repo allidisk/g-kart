@@ -8,9 +8,10 @@ extends RefCounted
 const CUPS := [
 	{"id": "handy", "name": "The Handy Cup", "topper": "hand", "tracks": ["rink", "station", "seedling", "heist"]},   # (Bingit Hockey's cup)
 	{"id": "clicker", "name": "The Clicker Cup", "topper": "remote", "tracks": ["cook", "pasture", "bowl", "street"]},   # (Tingot Clicker's cup)
+	{"id": "chill", "name": "The Chill Cup", "topper": "beanbag", "tracks": ["apartment"]},   # (Share Simulator's cup; more tracks on the way)
 	# Unlockable (no home game: tracks that extend the games' worlds): a trophy
 	# in each of the "needs" cups opens it (see Unlocks.cup_open).
-	{"id": "rainbow", "name": "Rainbow Cup", "topper": "rainbow", "needs": ["handy", "clicker"], "tracks": ["carpet", "mountain", "house", "cave"]},
+	{"id": "rainbow", "name": "Rainbow Cup", "topper": "rainbow", "needs": ["handy", "clicker", "chill"], "tracks": ["carpet", "mountain", "house", "cave"]},
 	{"id": "star", "name": "Star Cup", "needs": ["rainbow"], "tracks": ["dungeon", "galaxy", "downhill", "gkc"]},
 ]
 ## Points for 1st, 2nd, ... 12th.

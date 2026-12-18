@@ -13,6 +13,7 @@ const TRACKS := [
 	{"id": "pasture", "name": "Windmill Pasture", "laps": 3, "desc": "Over the round tops of six tiny planets: gusty rope bridges, a road full of Fluffbuds, a Leap Star flight, a leap between turning sails, a bridge with planks missing and the hopper's glowing burrow.", "clip": "res://ui/clips/track_pasture.ogv"},
 	{"id": "bowl", "name": "Share Bowl", "laps": 3, "desc": "Toy-sized karts inside a giant blown-glass piece while the dudes pass it round the circle: bubbles in the bulb, a corkscrew up the neck past sliding ice, a glide over the red rim into the white bowl and a dash down the glass arm.", "clip": "res://ui/clips/track_bowl.ogv"},
 	{"id": "street", "name": "Main Street", "laps": 3, "desc": "Downtown, traffic and all: down Main Street under the sky bridge, round the Town Hall, the diner's block, the bus depot hairpin and the long church straight, then off the green jump pads over the road works and round the fountain plaza. The back alleys cut corners, if you've got a boost to get through the trash.", "clip": "res://ui/clips/track_street.ogv"},
+	{"id": "apartment", "name": "Apartment Antics", "laps": 3, "desc": "Toy-sized karts all through Share Simulator's apartment building: out of the basement hangout and up the stairs, down the ground-floor hall and the lobby (the laundry room cuts the corner), up the stairwell, past the TV room, the landlord's door, the card table and the kitchen's rolling cans, then down the laundry chute onto a giant beanbag. The bathtub cuts a corner, if you've got a boost to get through the water.", "clip": "res://ui/clips/track_apartment.ogv"},
 	{"id": "carpet", "name": "Red Carpet Runway", "laps": 3, "desc": "Down the red carpet, through the theatre and across the stage, out the stage door, round the after-party fountain and down the boulevard of billboards.", "clip": "res://ui/clips/track_carpet.ogv"},
 	{"id": "mountain", "name": "Mount Bingit", "laps": 3, "desc": "One run, top to bottom: down the ridge, across the frozen lake, the forest switchbacks, the ski jump, the avalanche shed and the village to the lodge. Each lap is a stretch of the mountain.", "clip": "res://ui/clips/track_mountain.ogv"},
 	{"id": "house", "name": "Hop's House", "laps": 3, "desc": "Shrunk to toy size, racing Hop's cardboard track through his house at night: up the books onto the bed, off into the laundry, under the kitchen table, under the couch and down the hallway.", "clip": "res://ui/clips/track_house.ogv"},
@@ -102,6 +103,8 @@ static func make(id: String) -> Track:
 			return StreetTrack.new()
 		"carpet":
 			return CarpetTrack.new()
+		"apartment":
+			return ApartmentTrack.new()
 		"heist":
 			return HeistTrack.new()
 		"rink_battle":

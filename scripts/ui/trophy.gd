@@ -85,6 +85,10 @@ func _build(cup_name: String) -> void:
 		# for a high five, on a little lid.
 		Toon.add(root, Toon.loft([[2.02, 0.62, 0.62, 0.0], [2.08, 0.55, 0.55, 0.0], [2.16, 0.3, 0.3, 0.0], [2.2, 0.0, 0.0, 0.0]], 2.0, 40), metal)
 		_hand(root, metal, shine)
+	elif topper == "beanbag":
+		# The Chill Cup: a slouchy beanbag chair in the cup's own metal.
+		Toon.add(root, Toon.loft([[2.02, 0.62, 0.62, 0.0], [2.08, 0.55, 0.55, 0.0], [2.16, 0.3, 0.3, 0.0], [2.2, 0.0, 0.0, 0.0]], 2.0, 40), metal)
+		_beanbag(root, metal, shine)
 	elif topper == "remote":
 		# The Clicker Cup: a TV remote in the cup's own metal.
 		Toon.add(root, Toon.loft([[2.02, 0.62, 0.62, 0.0], [2.08, 0.55, 0.55, 0.0], [2.16, 0.3, 0.3, 0.0], [2.2, 0.0, 0.0, 0.0]], 2.0, 40), metal)
@@ -174,6 +178,42 @@ func _remote(root: Node3D, metal: Material, shine: Material) -> void:
 		for col in 3:
 			Toon.add(r, Toon.soft_box(Vector3(0.075, 0.055, 0.05), 4.0), shine, Transform3D(Basis(), Vector3((col - 1) * 0.105, 0.57 - row * 0.1, z)))
 
+
+## A beanbag chair slumped on the lid: a fat pear of a bag leaning back,
+## a sat-in hollow at the front (-Z), seams running up it and a little
+## tag at the base.
+func _beanbag(root: Node3D, metal: Material, shine: Material) -> void:
+	var b := Node3D.new()
+	b.position = Vector3(0, 2.12, 0)
+	b.rotation.y = 0.75   # (turned side-on a little, so you see it's a chair)
+	root.add_child(b)
+	# The bag (rings of [height, half-width, half-depth, lean back +Z]): a
+	# fat lip at the front, a sat-in ledge behind it, and the slumped back
+	# rising to a soft round top.
+	var rings := [[0.0, 0.0, 0.0, 0.0], [0.03, 0.55, 0.55, 0.0], [0.16, 0.62, 0.6, 0.0], [0.3, 0.6, 0.58, 0.0],
+		[0.38, 0.56, 0.42, 0.16], [0.5, 0.52, 0.32, 0.3], [0.66, 0.45, 0.27, 0.36], [0.8, 0.33, 0.21, 0.38],
+		[0.89, 0.18, 0.13, 0.38], [0.93, 0.0, 0.0, 0.38]]
+	Toon.add(b, Toon.loft(rings, 2.0, 36), metal)
+	# The seat: a soft, shiny cushion filling the ledge.
+	Toon.add(b, Toon.ball(0.3, 12, 24), shine, Transform3D(Basis().scaled(Vector3(1.55, 0.3, 1.05)), Vector3(0, 0.33, -0.22)))
+	# Seams over the back.
+	for x: float in [-0.22, 0.22]:
+		var pts := PackedVector3Array()
+		for r: Array in rings.slice(3, rings.size() - 1):
+			var hw: float = r[1]
+			var off := x * hw / 0.6
+			pts.append(Vector3(off, float(r[0]), float(r[3]) + float(r[2]) * sqrt(maxf(1.0 - pow(off / maxf(hw, 0.01), 2.0), 0.0)) * 1.03))
+		var path := Toon.smooth_path(pts, 3)
+		Toon.add(b, Toon.sweep(path, _fill(path.size(), 0.017), 6), shine)
+	Toon.add(b, Toon.box(Vector3(0.1, 0.07, 0.02)), shine, Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.36, 0.08, -0.36)))
+
+
+
+func _fill(n: int, v: float) -> Array:
+	var a: Array = []
+	a.resize(n)
+	a.fill(v)
+	return a
 
 ## A chunky five-pointed star standing upright (facing -Z).
 func _star() -> ArrayMesh:

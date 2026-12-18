@@ -40,6 +40,7 @@ track_dungeon|600|330|8|960x540|--clip --autopilot --laps=3 --driver=captain --t
 track_galaxy|1380|330|8|960x540|--clip --autopilot --laps=2 --driver=captain --track=galaxy
 track_downhill|150|330|8|960x540|--clip --autopilot --driver=hop --track=downhill --start=2420
 track_gkc|150|330|8|960x540|--clip --autopilot --driver=gobby --track=gkc --start=2700
+track_apartment|1500|330|8|960x540|--clip --autopilot --laps=3 --driver=share_dude --track=apartment
 battle|240|300|8|960x540|--clip=attract --mode=battle --track=rink_battle --rules=hockey --autopilot --driver=gobby
 arena_rink|300|330|8|960x540|--clip --mode=battle --autopilot --driver=blue_guy --track=rink_battle --rules=hockey
 arena_basement|300|330|8|960x540|--clip --mode=battle --track=basement --rules=knockout --teams=4 --autopilot --driver=share_dude

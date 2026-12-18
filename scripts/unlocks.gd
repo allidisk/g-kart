@@ -186,7 +186,7 @@ static func track_open(track: String) -> bool:
 	return true
 
 
-## "Win a trophy in the Handy Cup and the Clicker Cup to open it."
+## "Win a trophy in the Handy Cup, the Clicker Cup and the Chill Cup to open it."
 static func cup_hint(id: String) -> String:
 	var names: PackedStringArray = []
 	for need: String in GrandPrix.cup_info(id).get("needs", []):
@@ -194,4 +194,5 @@ static func cup_hint(id: String) -> String:
 			if not cup_open(need):   # (a cup that's still locked itself stays nameless)
 				return "Open the cup before this one first."
 			names.append("the " + str(GrandPrix.cup_info(need).name).trim_prefix("The "))
-	return "Win a trophy (top 3) in %s to open it." % " and ".join(names)
+	var list := names[0] if names.size() == 1 else ", ".join(names.slice(0, names.size() - 1)) + " and " + names[names.size() - 1]
+	return "Win a trophy (top 3) in %s to open it." % list

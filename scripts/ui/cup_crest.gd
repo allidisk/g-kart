@@ -8,6 +8,7 @@ const OUT := Color("1b1b40")   # (ink outline, the UI's navy)
 const LOOK := {
 	"handy": {"field": Color("2f6fd6"), "band": Color("ff5a5a")},
 	"clicker": {"field": Color("9b3fd0"), "band": Color("ff8fd8")},
+	"chill": {"field": Color("2f9e8f"), "band": Color("a8f0d8")},
 	"rainbow": {"field": Color("6cc4ff"), "band": Color("ffffff")},
 	"star": {"field": Color("232c74"), "band": Color("ffd23f")},
 }
@@ -55,6 +56,7 @@ func _draw() -> void:
 	match cup:
 		"handy": _hand(c, s)
 		"clicker": _remote(c, s)
+		"chill": _beanbag(c, s)
 		"rainbow": _rainbow(c, s)
 		_: _star(c, s)
 
@@ -188,3 +190,47 @@ func _lock(c: Vector2, s: float) -> void:
 	draw_style_box(box, Rect2(c + Vector2(-0.72, -0.1) * s, Vector2(1.44, 1.1) * s))
 	draw_circle(c + Vector2(0, 0.35) * s, s * 0.14, OUT)
 	draw_line(c + Vector2(0, 0.38) * s, c + Vector2(0, 0.66) * s, OUT, s * 0.12)
+
+
+func _beanbag(c: Vector2, s: float) -> void:
+	# A beanbag chair side-on: a fat lip at the front (left), the sat-in
+	# seat, and the slumped back rising to a soft round top (right).
+	var ctrl := [Vector2(-0.95, 0.82), Vector2(-1.08, 0.42), Vector2(-0.92, 0.12), Vector2(-0.55, 0.12), Vector2(-0.15, 0.06),
+		Vector2(0.08, -0.32), Vector2(0.2, -0.72), Vector2(0.48, -0.98), Vector2(0.8, -0.88), Vector2(0.98, -0.5),
+		Vector2(1.05, 0.12), Vector2(0.98, 0.62), Vector2(0.75, 0.84)]
+	var curve := Curve2D.new()
+	for i in ctrl.size():
+		var prev: Vector2 = ctrl[posmod(i - 1, ctrl.size())]
+		var next: Vector2 = ctrl[(i + 1) % ctrl.size()]
+		var tan := (next - prev) * 0.18 * s
+		curve.add_point(c + Vector2(ctrl[i]) * s, -tan, tan)
+	curve.add_point(c + Vector2(ctrl[0]) * s, -(Vector2(ctrl[1]) - Vector2(ctrl[-1])) * 0.18 * s, Vector2.ZERO)
+	var pts := curve.tessellate(4, 3.0)
+	draw_colored_polygon(_grow(pts, 4.0), OUT)
+	draw_colored_polygon(pts, Color("ff9a3c"))
+	# The seat cushion and the crease where it meets the back.
+	draw_colored_polygon(_blob(c + Vector2(-0.45, 0.2) * s, Vector2(0.5, 0.13) * s, 0.0), Color("ffb36a"))
+	draw_arc(c + Vector2(-0.35, -0.2) * s, 0.5 * s, 0.6, 1.9, 14, Color(OUT, 0.5), 3.0)
+	draw_arc(c + Vector2(0.15, 0.3) * s, 0.75 * s, -1.6, -0.5, 14, Color(OUT, 0.35), 2.5)   # (a seam)
+	draw_circle(c + Vector2(0.62, -0.62) * s, 0.1 * s, Color(1, 1, 1, 0.55))
+
+## An ellipse (centre, radii) tipped by `tilt` radians.
+func _blob(c: Vector2, r: Vector2, tilt: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 36:
+		var a := TAU * i / 36.0
+		pts.append(c + Vector2(cos(a) * r.x, sin(a) * r.y).rotated(tilt))
+	return pts
+
+
+func _grow(pts: PackedVector2Array, g: float) -> PackedVector2Array:
+	if g == 0.0:
+		return pts
+	var mid := Vector2.ZERO
+	for p in pts:
+		mid += p
+	mid /= pts.size()
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(p + (p - mid).normalized() * g)
+	return out
