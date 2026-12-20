@@ -20,7 +20,7 @@ const NAVY := Color("1b1b40")
 ## How much of the render (from the top of the silhouette) is "the face", as
 ## a share of the image: [height share, extra zoom]. Default fits most.
 const CROP := {"helbob": 0.8, "tingot": 0.75, "share_dude": 0.7, "aero_guard": 0.5,
-	"kip": 0.9, "robin": 0.55, "swat": 0.55, "construction": 0.55,
+	"arlo": 0.6, "zip": 0.66, "servo": 0.75, "kip": 0.9, "robin": 0.55, "swat": 0.55, "construction": 0.55,
 	"jojo": 0.92, "nai": 0.85, "twan": 0.68, "hendrix": 0.78, "elec": 0.68}
 
 

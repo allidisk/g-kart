@@ -38,6 +38,12 @@ const POSES := {
 	"contestant": {"act": "drift", "tier": 2, "cam": [-32, -4, 0.9], "tilt": [0.1, 0.03, 0.0], "expr": "excited", "steer": -0.8},
 	# Unhurried and pleased with himself: easy little drift.
 	"helbob": {"act": "drift", "tier": 1, "cam": [30, 8, 1.0], "tilt": [-0.06, 0.0, 0.0], "expr": "smug", "steer": 0.5},
+	# Cool hero: hard drift, hottest sparks.
+	"arlo": {"act": "drift", "tier": 3, "cam": [-30, -6, 0.8], "tilt": [0.1, 0.03, 0.0], "expr": "determined", "steer": -0.8},
+	# The eager sidekick: a happy jump.
+	"zip": {"act": "air", "cam": [26, -10, 0.72], "tilt": [-0.08, 0.2, -0.1], "expr": "excited", "steer": 0.3},
+	# The villain: flat out, grinning.
+	"servo": {"act": "boost", "cam": [30, -8, 0.82], "tilt": [0.03, 0.1, 0.0], "expr": "smug", "steer": 0.15},
 	# Little and quick: spinning the cart round a bend.
 	"kip": {"act": "drift", "tier": 2, "cam": [30, -4, 0.78], "tilt": [-0.1, 0.04, 0.0], "expr": "happy", "steer": 0.7},
 	# Serene and enormous: sailing through the air on the star, hair streaming.

@@ -23,3 +23,9 @@ in `scripts/audio/voice_bank.gd`; `scripts/audio/character_voice.gd` plays them.
 Events: hello (highlighted in driver select), select (picked), hit (spun out),
 bump (kart into kart), attack (your item got someone), boost (a big drift
 turbo), win (top 3, or any Time Trial finish), lose.
+
+## Arlo, Zip and Dr. Servo (arlo/)
+Arlo the Robot plays its sound effects live on an emulated Genesis sound chip, so
+there were no files to copy. The effect scripts (`../arlo-robot-3/scripts/audio/sfx_data.gd`,
+PSG and noise parts only) were copied into `tools/bake_arlo_sfx.gd`, which renders them
+to these WAVs. All from the user's own game.

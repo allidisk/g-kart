@@ -17,6 +17,9 @@ const TWEAKS := {
 	"drakos": [1.12, 0.14, 0.0],
 	"contestant": [1.1, 0.0, 0.0],
 	"tingot": [1.15, -0.12, 0.0, "neutral"],
+	"arlo": [1.3, 0.06, -0.06],
+	"zip": [1.05, 0.0, -0.03],
+	"servo": [0.8, 0.0, 0.0, "smug"],
 	"kip": [1.2, -0.02, -0.08],
 	"robin": [0.85, -0.2, 0.12, "neutral"],
 	"swat": [0.6, 0.17, 0.0],
@@ -30,7 +33,7 @@ const TWEAKS := {
 
 
 ## Drawn in a plain kart, so their own one doesn't crowd the picture.
-const PLAIN_KART := ["kip", "robin", "swat", "construction", "jojo", "nai", "twan", "hendrix", "elec"]
+const PLAIN_KART := ["arlo", "zip", "servo", "kip", "robin", "swat", "construction", "jojo", "nai", "twan", "hendrix", "elec"]
 
 
 func _ready() -> void:

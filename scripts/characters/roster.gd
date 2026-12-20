@@ -33,6 +33,12 @@ static func all() -> Array[CharacterDef]:
 		"res://characters/contestant/contestant_driver.gd", Color("1aa3b8"), Color("5a3a22"), 3, 3, 3, 3, 3))
 	out.append(_def("helbob", "Helbob", "Tingot Clicker",
 		"res://characters/helbob/helbob_driver.gd", Color("5ad19c"), Color("2b2f3a"), 2, 3, 3, 4, 4))
+	out.append(_def("arlo", "Arlo", "Arlo the Robot",
+		"res://characters/arlo/arlo_driver.gd", Color("db2424"), Color("496dff"), 4, 3, 4, 2, 3))
+	out.append(_def("zip", "Zip", "Arlo the Robot",
+		"res://characters/arlo/zip_driver.gd", Color("49b624"), Color("ff6d00"), 2, 5, 4, 1, 4))
+	out.append(_def("servo", "Dr. Servo", "Arlo the Robot",
+		"res://characters/arlo/servo_driver.gd", Color("249292"), Color("ffb624"), 4, 2, 2, 4, 3))
 	# The four you unlock by finishing races (see Unlocks).
 	out.append(_def("kip", "Kip", "Small Round World",
 		"res://characters/kip/kip_driver.gd", Color("e8694a"), Color("f2cf74"), 2, 4, 5, 1, 3))

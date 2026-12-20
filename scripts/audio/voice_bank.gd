@@ -75,6 +75,22 @@ const VOICES := {
 		"attack": [["contestant/win.wav", 2.0]], "boost": [["contestant/pickup.wav", 2.0]],
 		"win": [["contestant/flawless.wav", 2.0]], "lose": [["contestant/fail.wav", 2.0]]}},
 	# --- Small Round World: Kip never speaks, so it's all moves and chimes ---
+	# --- Arlo the Robot: the game's own chip sound effects (tools/bake_arlo_sfx.gd) ---
+	"arlo": {"pitch": 1.0, "sfx": {
+		"hello": [["arlo/charged.wav", 0.0]], "select": [["arlo/blast_ready.wav", 0.0]],
+		"hit": [["arlo/hurt.wav", 0.0]], "bump": [["arlo/clank.wav", 2.0], ["arlo/hit.wav", 2.0]],
+		"attack": [["arlo/charge_fire.wav", 0.0]], "boost": [["arlo/dash.wav", 2.0]],
+		"win": [["arlo/mod.wav", 0.0]], "lose": [["arlo/powerdown.wav", -2.0]]}},
+	"zip": {"pitch": 1.25, "sfx": {
+		"hello": [["arlo/pickup.wav", 0.0]], "select": [["arlo/chip.wav", 0.0]],
+		"hit": [["arlo/hurt.wav", 0.0]], "bump": [["arlo/hit.wav", 2.0]],
+		"attack": [["arlo/shoot.wav", 0.0]], "boost": [["arlo/rocket.wav", 0.0]],
+		"win": [["arlo/checkpoint.wav", 0.0]], "lose": [["arlo/sputter.wav", -2.0]]}},
+	"servo": {"pitch": 0.85, "sfx": {
+		"hello": [["arlo/laugh.wav", 0.0]], "select": [["arlo/laugh.wav", 0.0]],
+		"hit": [["arlo/hurt.wav", 0.0]], "bump": [["arlo/clank.wav", 2.0]],
+		"attack": [["arlo/laugh.wav", 0.0]], "boost": [["arlo/rev.wav", 0.0]],
+		"win": [["arlo/laugh.wav", 0.0]], "lose": [["arlo/powerdown.wav", -2.0]]}},
 	"kip": {"pitch": 1.0, "sfx": {
 		"hello": [["kip/coin.wav", -2.0]], "select": [["kip/charged.wav", -1.0]],
 		"hit": [["kip/impactPunch_medium_000.ogg", 1.0]], "bump": [["kip/impactSoft_medium_000.ogg", 1.0], ["kip/impactSoft_medium_001.ogg", 1.0]],
