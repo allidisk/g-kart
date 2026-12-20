@@ -64,7 +64,7 @@ func _ready() -> void:
 			cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 			cam.size = maxf(hi.z - lo.z, (hi.x - lo.x) * 960.0 / 1500.0) * 1.15
 			for n: GeometryInstance3D in meshes:
-				n.visible = bool(shown[n]) and (s == "topr" or not (str(n.name) in ["Roof", "Ceiling", "MallGlass", "DomeGlass", "Planet", "PlanetRing"]))
+				n.visible = bool(shown[n]) and (s == "topr" or not (str(n.name) in ["Roof", "Ceiling", "MallGlass", "DomeGlass", "Planet", "PlanetRing", "Aurora", "Glass"]))
 			cam.look_at_from_position(Vector3(mid.x, 500, mid.z), Vector3(mid.x, 0, mid.z), Vector3.FORWARD)
 		else:
 			vp.size = Vector2i(1280, 720)

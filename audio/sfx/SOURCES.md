@@ -28,3 +28,13 @@ and `baked/lightning.wav` (the Chain Lightning item)
 are made in code by `tools/bake_sfx.gd` (none of the packs had a kart engine).
 Which sound plays for what is listed in `scripts/audio/sfx.gd`; kart loops
 are run by `scripts/audio/kart_audio.gd`.
+
+## Piano notes
+
+`piano/` (c4 to c5, a C major scale) for the mansion's piano-key ramp: from
+FreePats' **Upright Piano KW** (small, 2019-07-03), a Kawai upright recorded by
+Gonzalo and Roberto of the FreePats project, released under **CC0 1.0**:
+http://freepats.zenvoid.org/Piano/acoustic-grand-piano.html#UprightKW
+The bank samples every third semitone; the missing notes were pitched a
+semitone or two from the nearest sample, trimmed to 2.6 s with a fade.
+Downloaded 2026-12-18.

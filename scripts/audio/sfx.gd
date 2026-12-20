@@ -26,6 +26,15 @@ const SOUNDS := {
 	"cheer_poof": [[K + "interface/drop_002.ogg"], -4.0, 0.06],
 	"cheer_pop": [[K + "interface/pluck_001.ogg"], -4.0, 0.06],
 	"cheer_sweep": [[K + "interface/scratch_001.ogg", K + "interface/scratch_002.ogg", K + "interface/scratch_003.ogg"], -6.0, 0.08],
+	# The mansion's piano keys (a C major scale; audio/sfx/piano, FreePats CC0).
+	"piano_c4": [["sfx/piano/c4.ogg"], -4.0, 0.0],
+	"piano_d4": [["sfx/piano/d4.ogg"], -4.0, 0.0],
+	"piano_e4": [["sfx/piano/e4.ogg"], -4.0, 0.0],
+	"piano_f4": [["sfx/piano/f4.ogg"], -4.0, 0.0],
+	"piano_g4": [["sfx/piano/g4.ogg"], -4.0, 0.0],
+	"piano_a4": [["sfx/piano/a4.ogg"], -4.0, 0.0],
+	"piano_b4": [["sfx/piano/b4.ogg"], -4.0, 0.0],
+	"piano_c5": [["sfx/piano/c5.ogg"], -4.0, 0.0],
 	# Ramp-trick sounds.
 	"trick_buzzer": [["voices/contestant/click.wav"], 0.0, 0.03],
 	"trick_ding": [["voices/contestant/pickup.wav"], -3.0, 0.0],
