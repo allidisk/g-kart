@@ -128,7 +128,9 @@ var _snap_frame := 0
 const NET_CHANNELS: Array[StringName] = [&"loaded", &"go", &"clock", &"snap", &"finish", &"box", &"use", &"pop"]
 ## Online: GO is announced this far ahead (s), so it can reach everyone in time.
 const GO_LEAD := 0.5
-var _go_in := -1.0   # seconds until GO is announced to start (-1: not yet)
+## Longest anyone waits for their own game to run smoothly before saying so (ms).
+const SETTLE_MAX := 6000
+var _go_at := -1.0   # when GO is, on the host's clock (Online.host_now; -1: not known yet)
 
 
 func _ready() -> void:
@@ -358,22 +360,28 @@ func _physics_process(delta: float) -> void:
 	if online:
 		_net_send()
 	if waiting:
-		if _go_in < 0.0:
+		if _go_at < 0.0 or Online.host_now() < _go_at - COUNTDOWN:
 			return
-		_go_in -= delta
-		if _go_in > 0.0:
-			return
-		waiting = false   # (GO's here: 3-2-1)
-	_clock += delta
+		waiting = false   # (3-2-1)
+	if online and state == "countdown":
+		# Counted down to the moment the host named, not by adding up frames: a
+		# PC that stutters while the track comes in would fall behind the others.
+		_clock = COUNTDOWN - (_go_at - Online.host_now())
+	else:
+		_clock += delta
 	match state:
 		"countdown":
 			_time_launches()
 			var n := ceili(countdown_left())
 			if n < _beeped and n > 0:
+				if online and n == 3 and _args().has("stall"):   # (test: see Online)
+					OS.delay_msec(int(_args().stall))
 				_beeped = n
 				Sfx.ui("count")
 			if _clock >= COUNTDOWN:
 				state = "racing"
+				if online:
+					race_time = _clock - COUNTDOWN   # (late, after a stutter? Then the race is this old)
 				if _args().has("racelog"):
 					print("GO at %d ms (system clock)" % int(Time.get_unix_time_from_system() * 1000.0))
 				Sfx.ui("go")
@@ -438,14 +446,15 @@ func _net_start() -> void:
 	Online.on(&"loaded", func(from: int, _d: Variant) -> void:
 		_loaded[from] = true
 		_net_check_loaded())
-	# GO is announced GO_LEAD ahead; a guest's message took about half its
-	# round trip to arrive, so it waits that much less (everyone starts together).
-	Online.on(&"go", func(_from: int, lead: float) -> void:
-		_go_in = maxf(lead - Online.rtt_ms * 0.0005, 0.0))
+	# The host names the moment of GO on its own clock, which everyone knows
+	# (Online.host_now), so everyone starts together however long this took.
+	Online.on(&"go", func(_from: int, d: Array) -> void:
+		Online.hint_clock(float(d[1]))
+		_go_at = float(d[0]))
 	# The host's race clock (guests' clocks follow it: a stutter while
 	# loading mustn't leave yours behind).
-	Online.on(&"clock", func(_from: int, t: float) -> void:
-		var host_now := t + Online.rtt_ms * 0.0005
+	Online.on(&"clock", func(_from: int, d: Array) -> void:   # [race time, when that was]
+		var host_now := float(d[0]) + Online.host_now() - float(d[1])
 		if state != "countdown" and absf(host_now - race_time) > 0.05:
 			race_time = host_now)
 	Online.on(&"snap", _net_snap)
@@ -457,13 +466,28 @@ func _net_start() -> void:
 	Online.on(&"use", func(_from: int, d: Array) -> void: items.net_use(d))
 	Online.on(&"pop", func(_from: int, i: int) -> void: items.net_pop(i))
 	Online.peer_left.connect(_net_peer_left)
+	_net_settle()
 	if Online.is_host():
-		_loaded[1] = true
-		_net_check_loaded()
 		# (Someone who never loads doesn't hold everyone up for ever.)
 		get_tree().create_timer(20.0).timeout.connect(func() -> void:
 			if waiting:
 				_net_go())
+
+
+## Say we're loaded once the race is running smoothly, not before its first
+## frames are even drawn (the slowest there are): no stutter in the 3-2-1.
+func _net_settle() -> void:
+	var from := Time.get_ticks_msec()
+	var calm := 0
+	while calm < 10 and Time.get_ticks_msec() - from < SETTLE_MAX:
+		var t := Time.get_ticks_msec()
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		calm = calm + 1 if Time.get_ticks_msec() - t < 100 else 0
+	if Online.is_host():
+		_loaded[1] = true
+		_net_check_loaded()
 	else:
 		Online.send(1, &"loaded", true)
 
@@ -488,17 +512,18 @@ func _net_check_loaded() -> void:
 
 
 func _net_go() -> void:
-	if _go_in >= 0.0:
+	if _go_at >= 0.0:
 		return   # (already on its way)
-	Online.send(0, &"go", GO_LEAD)
-	_go_in = GO_LEAD
+	var now := Online.host_now()
+	_go_at = now + GO_LEAD + COUNTDOWN
+	Online.send(0, &"go", [_go_at, now])
 
 
 ## ~30 times a second: where the karts driven here are, for everyone else.
 func _net_send() -> void:
 	_snap_frame += 1
 	if Online.is_host() and _snap_frame % 60 == 0 and state != "countdown" and not waiting:
-		Online.send(0, &"clock", race_time, false)   # (once a second)
+		Online.send(0, &"clock", [race_time, Online.host_now()], false)   # (once a second)
 	if _snap_frame % 2 != 0:
 		return
 	# (A few karts a packet: the host's 11 CPUs in one would be over the MTU.)

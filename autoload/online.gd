@@ -28,6 +28,8 @@ extends Node
 ##   --vote=ID            vote for this track / arena as soon as the vote opens
 ##   --quit-after=S       quit after S seconds (testing someone leaving mid-race)
 ##   --name=NAME
+##   --lag=MS             everything that arrives here is held this long (give it to both)
+##   --stall=MS           freeze this long as the countdown starts (a slow PC loading)
 
 signal players_changed
 signal peer_left(id: int)
@@ -83,6 +85,12 @@ var lobby_teams := 4
 ## Guests: round trip to the host (ms), measured every second (ping / pong).
 var rtt_ms := 0.0
 var _ping_t := 0.0
+## Guests: how far the host's clock is ahead of ours (us), from the pings.
+## The last few are kept as [round trip, offset], and the quickest one counts:
+## a ping held up by a busy moment (loading a track) says little.
+const SYNC_KEEP := 20
+var _sync: Array = []
+var _offset_us := 0
 
 var _handlers := {}
 var _held: Array = []
@@ -94,6 +102,7 @@ var _pending_steam := false
 var _busy_t := 0.0
 const CONNECT_LIMIT := 15.0
 var _name_from_args := false
+var _lag := 0.0   # (test: --lag)
 
 
 func _ready() -> void:
@@ -139,10 +148,20 @@ func _ready() -> void:
 		votes = v
 		vote_changed.emit())
 	on(&"vote_result", _on_vote_result)
-	on(&"ping", func(from: int, t: int) -> void: send(from, &"pong", t, false))
-	on(&"pong", func(_from: int, t: int) -> void:
-		var r := float(Time.get_ticks_msec() - t)
-		rtt_ms = r if rtt_ms <= 0.0 else lerpf(rtt_ms, r, 0.3))
+	on(&"ping", func(from: int, t: int) -> void: send(from, &"pong", [t, Time.get_ticks_usec()], false))
+	on(&"pong", func(_from: int, d: Array) -> void:
+		var now := Time.get_ticks_usec()
+		var trip := now - int(d[0])
+		var r := trip / 1000.0
+		rtt_ms = r if rtt_ms <= 0.0 else lerpf(rtt_ms, r, 0.3)
+		_sync.append([trip, int(d[1]) + floori(trip * 0.5) - now])
+		if _sync.size() > SYNC_KEEP:
+			_sync.pop_front()
+		var best: Array = _sync[0]
+		for s: Array in _sync:
+			if s[0] < best[0]:
+				best = s
+		_offset_us = best[1])
 	on(&"track", func(_from: int, id: String) -> void:
 		GameSettings.track = id
 		players_changed.emit())
@@ -157,6 +176,8 @@ func _ready() -> void:
 			my_name = a.trim_prefix("--name=")
 		elif a.begins_with("--quit-after="):   # (testing: leave mid-race)
 			get_tree().create_timer(a.trim_prefix("--quit-after=").to_float()).timeout.connect(get_tree().quit)
+		elif a.begins_with("--lag="):
+			_lag = a.trim_prefix("--lag=").to_float() / 1000.0
 		elif a.begins_with("--autostart="):
 			_autostart = a.trim_prefix("--autostart=").to_int()
 		elif a.begins_with("--battle="):
@@ -190,6 +211,17 @@ func _ready() -> void:
 
 func is_online() -> bool:
 	return mode != Mode.OFFLINE
+
+
+## The host's clock, in seconds: the same moment reads the same on every machine.
+func host_now() -> float:
+	return (Time.get_ticks_usec() + _offset_us) / 1000000.0
+
+
+## A time the host just sent: good enough until the first ping is back.
+func hint_clock(sent: float) -> void:
+	if mode == Mode.CLIENT and _sync.is_empty():
+		_offset_us = int(sent * 1000000.0) - Time.get_ticks_usec()
 
 
 func is_host() -> bool:
@@ -295,6 +327,8 @@ func _reset() -> void:
 	votes.clear()
 	vote_result.clear()
 	rtt_ms = 0.0
+	_sync.clear()
+	_offset_us = 0
 	_pending_steam = false
 	SteamService.set_status("In the menus")
 	players_changed.emit()
@@ -502,8 +536,8 @@ func _process(delta: float) -> void:
 	if mode == Mode.CLIENT:
 		_ping_t -= delta
 		if _ping_t <= 0.0:
-			_ping_t = 1.0
-			send(1, &"ping", Time.get_ticks_msec(), false)
+			_ping_t = 1.0 if _sync.size() >= 8 else 0.25   # (a quick few on joining)
+			send(1, &"ping", Time.get_ticks_usec(), false)
 	if voting and vote_result.is_empty():
 		vote_left = maxf(vote_left - delta, 0.0)
 		if vote_left <= 0.0 and mode == Mode.HOST:
@@ -626,6 +660,10 @@ func _rx_unreliable(payload: PackedByteArray) -> void:
 
 func _receive(payload: PackedByteArray, reliable: bool) -> void:
 	var from := multiplayer.get_remote_sender_id()
+	if _lag > 0.0:
+		await get_tree().create_timer(_lag, true, false, true).timeout
+		if not is_online():
+			return
 	var msg: Variant = bytes_to_var(payload)   # (never decodes Objects)
 	if not (msg is Array) or (msg as Array).size() != 2:
 		return
