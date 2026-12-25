@@ -138,6 +138,7 @@ var drift_held := false
 var wheelie_held := false
 ## Held in place (race countdown): engine revs but the kart doesn't move.
 var frozen := false
+var _parked_on_pad := false   # started the race on a boost pad: it does nothing till you've left it
 ## Being rescued after falling off the track (seconds left): the kart is
 ## gone in a puff, then drops back onto the road at its spawn point.
 var rescue_time := 0.0
@@ -569,7 +570,7 @@ func _in_wake() -> bool:
 
 
 func give_boost(seconds: float) -> void:
-	if remote:
+	if remote or frozen:   # (nothing sets you off before GO)
 		return
 	boost_time = maxf(boost_time, seconds)
 	_event("boost")
@@ -578,7 +579,7 @@ func give_boost(seconds: float) -> void:
 ## Fling the kart up (a launch pad): `up` m/s upward, boosted, and floaty
 ## (FLOAT_GRAVITY) for up to `seconds` or until it lands.
 func launch(up: float, seconds: float) -> void:
-	if remote:
+	if remote or frozen:
 		return
 	_vertical = up
 	trick_window = TRICK_WINDOW
@@ -876,6 +877,8 @@ func _physics_process(delta: float) -> void:
 			_vertical = 0.0
 	if _vertical > 0.0 or not on_floor:
 		_vertical -= GRAVITY * (FLOAT_GRAVITY if float_time > 0.0 else 1.0) * delta
+	if frozen:
+		push = Vector3.ZERO   # (nothing shoves you off the grid either)
 	velocity = fwd * speed + Vector3.UP * _vertical + push
 	push = push.move_toward(Vector3.ZERO, 16.0 * delta)
 	_was_on_floor = on_floor
@@ -913,7 +916,9 @@ func _probe_ground() -> void:
 	var c: Object = hit.collider
 	surface = str(c.get_meta("surface", "road")) if c else "road"
 	offroad = surface == "offroad" or surface == "deep"
-	if c and c.has_meta("boost") and is_on_floor():
+	var on_pad := c != null and c.has_meta("boost")
+	_parked_on_pad = on_pad and (frozen or _parked_on_pad)
+	if on_pad and not _parked_on_pad and is_on_floor():
 		give_boost(float(c.get_meta("boost")))
 
 
