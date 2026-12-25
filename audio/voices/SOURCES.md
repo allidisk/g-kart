@@ -29,3 +29,5 @@ Arlo the Robot plays its sound effects live on an emulated Genesis sound chip, s
 there were no files to copy. The effect scripts (`../arlo-robot-3/scripts/audio/sfx_data.gd`,
 PSG and noise parts only) were copied into `tools/bake_arlo_sfx.gd`, which renders them
 to these WAVs. All from the user's own game.
+bumper, flipper, explode, crush, eshot and snap are for the Neon Boardwalk track, copied the
+same way from `../arlo-robot-2/scripts/audio/sfx_data.gd`.

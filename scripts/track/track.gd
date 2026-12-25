@@ -81,6 +81,12 @@ func cut_off(_here: Vector3, _off: float) -> bool:
 	return false
 
 
+## Somewhere solid well above or below the road that you're meant to be on (a
+## shortcut over a roof): Race's "wrong level" rescue leaves you be.
+func level_ok(_here: Vector3) -> bool:
+	return false
+
+
 ## Called once the race has its karts (for tracks with things going on).
 func attach(_race: Node) -> void:
 	pass

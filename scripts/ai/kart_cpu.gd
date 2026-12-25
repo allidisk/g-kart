@@ -612,12 +612,13 @@ func _avoid_traffic(delta: float) -> void:
 			var d := ob.global_position - kart.global_position
 			var half: Vector2 = ob.get_meta("half", Vector2(1.0, 2.0))
 			var ahead := d.dot(fwd) - half.y
-			if ahead < -half.y * 2.0 or absf(d.y) > 3.0:
+			if ahead < -half.y * 2.0 or absf(d.y) > float(ob.get_meta("tall", 3.0)):
 				continue
 			var closing := (my_v - (ob.get_meta("vel", Vector3.ZERO) as Vector3)).dot(fwd)
 			if ahead > 4.0 and (closing < 1.0 or ahead / closing > warn):
 				continue
-			var them := line.lateral(_i, ob.global_position)
+			# (Things fixed to the road on a bend say which lane they're in: "lat".)
+			var them := float(ob.get_meta("lat", line.lateral(_i, ob.global_position)))
 			var clear := half.x + 2.0
 			if absf(them - me) > clear + 0.5:
 				continue

@@ -26,6 +26,16 @@ const SOUNDS := {
 	"cheer_poof": [[K + "interface/drop_002.ogg"], -4.0, 0.06],
 	"cheer_pop": [[K + "interface/pluck_001.ogg"], -4.0, 0.06],
 	"cheer_sweep": [[K + "interface/scratch_001.ogg", K + "interface/scratch_002.ogg", K + "interface/scratch_003.ogg"], -6.0, 0.08],
+	# Neon Boardwalk's rides and bots (Arlo the Robot 2's own effects).
+	"pier_bumper": [["voices/arlo/bumper.wav"], -5.0, 0.04],
+	"pier_flipper": [["voices/arlo/flipper.wav"], -2.0, 0.03],
+	"pier_pop": [["voices/arlo/explode.wav"], -5.0, 0.06],
+	"pier_crush": [["voices/arlo/crush.wav"], -2.0, 0.05],
+	"pier_shot": [["voices/arlo/eshot.wav"], -7.0, 0.05],
+	"pier_snap": [["voices/arlo/snap.wav"], -9.0, 0.04],
+	"pier_rev": [["voices/arlo/rev.wav"], -4.0, 0.05],
+	"pier_clank": [["voices/arlo/clank.wav"], -5.0, 0.05],
+	"pier_spring": [["voices/arlo/spring.wav"], -4.0, 0.03],
 	# The mansion's piano keys (a C major scale; audio/sfx/piano, FreePats CC0).
 	"piano_c4": [["sfx/piano/c4.ogg"], -4.0, 0.0],
 	"piano_d4": [["sfx/piano/d4.ogg"], -4.0, 0.0],

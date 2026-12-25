@@ -213,7 +213,7 @@ func _step_kart(r: Dictionary, dt: float, t: float) -> void:
 				return
 			r.lost = 0.0
 	# Race's level rule: on solid ground well above or below your bit of road.
-	if not k.airborne and not k.offroad and absf(here.y - road.y) > 4.0 and not _track.is_gap(i):
+	if not k.airborne and not k.offroad and absf(here.y - road.y) > 4.0 and not _track.is_gap(i) and not _track.level_ok(here):
 		r.level += dt
 		if r.level > Race.LEVEL_TIME:
 			r.result = "rescued"

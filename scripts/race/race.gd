@@ -748,7 +748,7 @@ func _out_of_bounds(k: Kart, d: Dictionary, off: float) -> void:
 			d.lost = 0.0
 	# Standing on something solid well above or below your bit of the road
 	# (fallen onto another level of it, or up on the scenery): put back.
-	if not battle and not k.carried and not k.airborne and not k.offroad and absf(here.y - road.y) > 4.0 and not track.is_gap(i):
+	if not battle and not k.carried and not k.airborne and not k.offroad and absf(here.y - road.y) > 4.0 and not track.is_gap(i) and not track.level_ok(here):
 		d.level = float(d.get("level", 0.0)) + dt
 		if float(d.level) > LEVEL_TIME:
 			d.level = 0.0
