@@ -9,6 +9,10 @@ extends Node
 ##   player runs faster, and a pitch shift on the Music bus brings the key
 ##   back down.
 ##
+## On a track that moves to its song ("on_beat"), the song never speeds up and
+## is held to the race's clock, which is what the track moves by (so it looks
+## the same to everyone online).
+##
 ## Songs are the user's own (audio/mus). Each loops from its very start, or
 ## from the end of its intro (TrackList.music_loop_from). The *_loop.ogg copies
 ## are seam-proofed: a 10 ms fade at both ends, or (with an intro) their last
@@ -29,11 +33,13 @@ var _fast_song: AudioStreamPlayer
 var _shift: AudioEffectPitchShift
 var _fast := false
 var _t := 0.0
+var _on_beat := false
 
 
 func setup(r: Node, track_id: String) -> void:
 	race = r
 	_shift = music_bus()
+	_on_beat = bool(TrackList.info(track_id).get("on_beat", false))
 	_song = _make(TrackList.music(track_id), "Song", TrackList.music_loop_from(track_id))
 	if _song:
 		_fast_song = _make(TrackList.music(track_id, true), "FastSong", TrackList.music_loop_from(track_id, true))
@@ -80,6 +86,9 @@ func _process(delta: float) -> void:
 		return
 	if not _fast and not _song.playing and str(race.get("state")) != "countdown":
 		_song.play()
+	if _on_beat:
+		_hold_to_clock()
+		return
 	var you: Node = race.get("player")
 	var info: Dictionary = race.get("info")
 	var laps := int(race.get("laps"))
@@ -114,3 +123,25 @@ func _process(delta: float) -> void:
 		var speed := lerpf(1.0, FAST, clampf(_t / RAMP, 0.0, 1.0))
 		_song.pitch_scale = speed
 		_shift.pitch_scale = 1.0 / speed
+
+
+## Nudge the song (or, well out, jump it) to where the race's clock says it
+## should be: so many seconds in, as heard, looping included.
+func _hold_to_clock() -> void:
+	if not _song.playing or not _song.can_process():
+		return
+	var s := _song.stream as AudioStreamOggVorbis
+	var from := s.loop_offset
+	var span := s.get_length() - from
+	var want := float(race.get("race_time"))
+	if want > from:
+		want = from + fposmod(want - from, span)
+	var heard := _song.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
+	var out := want - heard
+	if want >= from and heard >= from - 0.5:   # (either side of the loop)
+		out = fposmod(out + span * 0.5, span) - span * 0.5
+	if absf(out) > 0.25:
+		_song.seek(maxf(want + AudioServer.get_output_latency(), 0.0))
+		_song.pitch_scale = 1.0
+	else:
+		_song.pitch_scale = 1.0 + (clampf(out * 0.15, -0.01, 0.01) if absf(out) > 0.02 else 0.0)

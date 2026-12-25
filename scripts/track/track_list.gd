@@ -16,6 +16,7 @@ const TRACKS := [
 	{"id": "apartment", "name": "Apartment Antics", "laps": 3, "desc": "Toy-sized karts all through Share Simulator's apartment building: out of the basement hangout and up the stairs, down the ground-floor hall and the lobby (the laundry room cuts the corner), up the stairwell, past the TV room, the landlord's door, the card table and the kitchen's rolling cans, then down the laundry chute onto a giant beanbag. The bathtub cuts a corner, if you've got a boost to get through the water.", "clip": "res://ui/clips/track_apartment.ogv"},
 	{"id": "mansion", "name": "Midnight Mansion", "laps": 3, "desc": "Toy-sized karts through a mansion at night: up the grand staircase past the gallery's exhibits, down into the ballroom over piano keys that play as you cross, through the creaky swinging doors of the east wing, and round the glass conservatory under the aurora.", "clip": "res://ui/clips/track_mansion.ogv"},
 	{"id": "pier", "name": "Neon Boardwalk", "laps": 3, "desc": "A seaside amusement pier at night: past the shooting gallery's tin ducks, through the pop bumpers and the arcade, off the giant flippers over the sea, up the roller coaster and down again, over the gap in the track and out through the buffer stop, then round the Ferris wheel.", "clip": "res://ui/clips/track_pier.ogv"},
+	{"id": "library", "name": "Hop's Library", "laps": 3, "desc": "Toy-sized karts on the night shift at Hop and Binn's paper library, where everything moves to the beat: past the mop spills and the dust bunnies, up the book piles, along the bookcase and off the end onto the reading table, down an open book, over the waxed floor and home under the swinging lamps. The sun comes up on the last lap.", "clip": "res://ui/clips/track_library.ogv", "music": "res://audio/mus/overnight_library_loop.ogg", "music_intro_beats": 20, "music_bpm": [110.0, 110.0], "on_beat": true},
 	{"id": "carpet", "name": "Red Carpet Runway", "laps": 3, "desc": "Down the red carpet, through the theatre and across the stage, out the stage door, round the after-party fountain and down the boulevard of billboards.", "clip": "res://ui/clips/track_carpet.ogv"},
 	{"id": "mountain", "name": "Mount Bingit", "laps": 3, "desc": "One run, top to bottom: down the ridge, across the frozen lake, the forest switchbacks, the ski jump, the avalanche shed and the village to the lodge. Each lap is a stretch of the mountain.", "clip": "res://ui/clips/track_mountain.ogv"},
 	{"id": "house", "name": "Hop's House", "laps": 3, "desc": "Shrunk to toy size, racing Hop's cardboard track through his house at night: up the books onto the bed, off into the laundry, under the kitchen table, under the couch and down the hallway.", "clip": "res://ui/clips/track_house.ogv"},
@@ -107,6 +108,8 @@ static func make(id: String) -> Track:
 			return CarpetTrack.new()
 		"apartment":
 			return ApartmentTrack.new()
+		"library":
+			return LibraryTrack.new()
 		"pier":
 			return PierTrack.new()
 		"mansion":

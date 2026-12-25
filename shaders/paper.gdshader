@@ -6,8 +6,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
 
-uniform sampler2D front_tex : source_color, filter_linear_mipmap;
-uniform sampler2D back_tex : source_color, filter_linear_mipmap;
+uniform sampler2D front_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D back_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool has_back = false;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform vec2 axis = vec2(0.0, -1.0);  // unit direction from pivot toward the tip
