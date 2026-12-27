@@ -23,6 +23,8 @@ var is_bike := false
 const WHEEL_R := 0.27
 ## Rear wheel radius of the standard wheels (the height everything was built for).
 const STANDARD_R := 0.29
+## The furthest small wheels drop the chassis.
+const LOWEST := -0.09
 const TRACK_HALF := 0.58
 const FRONT_Z := -0.62
 const REAR_Z := 0.58
@@ -67,7 +69,8 @@ func build() -> void:
 	var rear_r: float = wd.r
 	var wide_r: float = wd.wide
 	# Big wheels lift the whole kart; small ones drop it.
-	lift = rear_r - STANDARD_R
+	# (No lower than casters do: any more and the bodywork scrapes the road.)
+	lift = maxf(rear_r - STANDARD_R, LOWEST)
 	var chassis := Node3D.new()
 	chassis.name = "Chassis"
 	chassis.position.y = lift

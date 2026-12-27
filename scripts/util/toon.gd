@@ -192,6 +192,31 @@ static func _grad(p: Vector3, half: Vector3, n: float) -> Vector3:
 	return g.normalized() if g.length() > 0.00001 else Vector3.UP
 
 
+## Joins `parent`'s own mesh children into one mesh per material: the same
+## look for far fewer draws. Only for pieces that never move on their own.
+static func merge(parent: Node3D) -> void:
+	var by := {}
+	for ch in parent.get_children():
+		var mi := ch as MeshInstance3D
+		if mi and mi.material_override and mi.get_child_count() == 0:
+			if not by.has(mi.material_override):
+				by[mi.material_override] = []
+			by[mi.material_override].append(mi)
+	for m: Material in by:
+		var list: Array = by[m]
+		if list.size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mi: MeshInstance3D in list:
+			st.append_from(mi.mesh, 0, mi.transform)
+		var node_name := str(list[0].name)
+		for mi: MeshInstance3D in list:
+			parent.remove_child(mi)
+			mi.free()
+		add(parent, st.commit(), m, Transform3D.IDENTITY, node_name)
+
+
 ## A copy of `mesh` with `xf` baked into its vertices (so vertex-shader
 ## effects that depend on position, like the jelly bend, see the real height).
 static func baked(mesh: Mesh, xf: Transform3D) -> ArrayMesh:

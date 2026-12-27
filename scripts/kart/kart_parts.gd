@@ -4,7 +4,7 @@ extends RefCounted
 ## (built in code here) and stat changes added to the driver's own stats.
 ## Trade-offs are big on purpose: the build matters about as much as the driver.
 ##
-## Some parts are plain kart parts; the rest are themed on the home games
+## Some parts are plain or made up; the rest are themed on the home games
 ## (names and looks only: the menus never say which game a part is from).
 ##
 ## Bodies: tail = how much further back than the classic body the exhaust
@@ -23,6 +23,17 @@ const BODIES := {
 	"classic": {"name": "Classic", "desc": "The all-rounder. No surprises.", "stats": [0, 0, 0, 0, 0]},
 	"hot_rod": {"name": "Hot Rod", "desc": "Long nose, big engine, flat out. Slow to get going.", "stats": [2, -1, -1, 0, 0], "tail": 0.06},
 	"bumper": {"name": "Bumper Car", "desc": "Round, rubbery and hard to shove.", "stats": [-1, -1, 0, 2, 0], "tail": 0.16},
+	# Original bodies (OriginalKarts draws them).
+	"roadster": {"name": "Roadster", "desc": "Swooping mudguards and a long bonnet. Quick, and nice about it.", "stats": [1, 0, 0, 0, -1], "tail": 0.16},
+	"buggy": {"name": "Dune Buggy", "desc": "Springs like a mattress: grass and dirt barely slow it down.", "stats": [-1, 1, 0, 1, -1], "tail": 0.16, "offroad": 0.12},
+	"wedge": {"name": "Wedge", "desc": "Straight off a bedroom poster. Very fast, not keen on corners.", "stats": [2, -1, -1, -1, 1], "tail": 0.26},
+	"open_wheeler": {"name": "Open Wheeler", "desc": "All nose and wings. Flat out it flies; one good shove and so does it.", "stats": [2, 0, 0, -2, 0], "tail": 0.16},
+	"pickup": {"name": "Pickup", "desc": "Small truck, big shoulders. Holds its line when it's leaned on.", "stats": [0, -1, 0, 2, -1], "tail": 0.28},
+	"bubble_car": {"name": "Bubble Car", "desc": "Tiny, round and off like a shot. Tops out early.", "stats": [-2, 2, 1, -1, 0], "tail": 0.08},
+	"bare_bones": {"name": "Bare Bones", "desc": "Tubes, a seat and a motor. Nothing to weigh it down, or hold it down.", "stats": [0, 1, 1, -2, 0], "tail": 0.06},
+	"soapbox": {"name": "Soapbox", "desc": "Planks, nails and a rope. Rolls fast and true once it's rolling.", "stats": [1, -1, 1, -1, 0], "tail": 0.1},
+	"bathtub": {"name": "Bathtub", "desc": "Full to the brim. Slides about beautifully: big mini-turbos.", "stats": [-1, 0, -1, 1, 1], "tail": 0.14},
+	"toaster": {"name": "Toaster", "desc": "Pops off the line and out of a drift. Corners like a toaster.", "stats": [-1, 1, -1, 0, 1], "tail": 0.24},
 	"resurfacer": {"name": "Ice Resurfacer", "desc": "The rink's ice machine, snow tank and all. Heavy, with a surprising top speed.", "stats": [1, -2, -1, 2, 0], "tail": 0.22},
 	"patrol": {"name": "Patrol Cart", "desc": "A glossy museum security cart with a light bar. Turns on a dime, gets knocked about.", "stats": [-1, 1, 2, -2, 0], "tail": 0.06},
 	"book_cart": {"name": "Book Cart", "desc": "The library's book trolley, cat included. Feather-light, quick off the line.", "stats": [0, 2, 0, -2, 0], "tail": 0.06},
@@ -42,6 +53,17 @@ const BODIES := {
 	"sport": {"name": "Sport Bike", "desc": "Low, sharp and fast. Leans right into the corners, but it gets knocked about.", "stats": [1, 0, 1, -2, 0], "bike": "inside", "tail": 0.0},
 	"chopper": {"name": "Chopper", "desc": "Long, low and heavy. Flat out once it's rolling; getting it rolling is the trouble.", "stats": [2, -2, -1, 1, 0], "bike": "outside", "tail": 0.06, "front": -1.02},
 	"dirt": {"name": "Dirt Bike", "desc": "Tall and springy: the grass and dirt barely slow it down.", "stats": [0, 1, 1, -1, -1], "bike": "inside", "tail": 0.0, "offroad": 0.15},
+	# Original bikes (OriginalBikes draws them).
+	"cafe": {"name": "Cafe Racer", "desc": "Slim, light and always early. Small mini-turbos.", "stats": [1, 1, 0, -1, -1], "bike": "inside", "tail": 0.04},
+	"bobber": {"name": "Bobber", "desc": "Fat, low and loud. Good legs, slow to wake up.", "stats": [1, -1, -1, 1, 0], "bike": "outside", "tail": 0.1},
+	"cruiser": {"name": "Beach Cruiser", "desc": "Pedals, flowers, no hurry. Steers itself, more or less.", "stats": [-1, 0, 1, 0, 0], "bike": "outside", "tail": 0.08},
+	"bmx": {"name": "Stunt Bike", "desc": "Tiny and fearless. All corners and mini-turbos, no top end.", "stats": [-2, 1, 2, -2, 1], "bike": "inside", "tail": 0.0},
+	"mini_bike": {"name": "Mini Bike", "desc": "Pull the cord and hang on. Leaps off the line, weighs nothing.", "stats": [-1, 2, 0, -2, 1], "bike": "outside", "tail": 0.0},
+	"drag": {"name": "Drag Bike", "desc": "Made for straight lines. Corners come as a surprise to it.", "stats": [2, 0, -2, -1, 1], "bike": "outside", "tail": 0.12, "front": -1.02},
+	"tourer": {"name": "Tourer", "desc": "Packed for a fortnight: big, heavy and steady at speed.", "stats": [1, -1, -1, 2, -1], "bike": "outside", "tail": 0.24},
+	"scrambler": {"name": "Scrambler", "desc": "Happy on the road, happier off it. Grass doesn't bother it much.", "stats": [0, 0, 1, 0, -1], "bike": "inside", "tail": 0.12, "offroad": 0.12},
+	"torpedo": {"name": "Torpedo", "desc": "Slips through the air like it isn't there. Takes a while to wind up.", "stats": [2, -1, 0, -1, 0], "bike": "inside", "tail": 0.26},
+	"volt": {"name": "Volt", "desc": "Silent, smooth and glowing. Drifts charge it right up.", "stats": [1, -1, 0, -1, 1], "bike": "inside", "tail": 0.12},
 	"stick_bike": {"name": "Stick Bike", "desc": "One giant hockey stick, a puck to sit on and a net on the back. Quick and sharp.", "stats": [1, 0, 0, -1, 0], "bike": "inside", "tail": 0.12, "fork": false},
 	"patrol_moped": {"name": "Patrol Moped", "desc": "Museum security's glossy moped. Turns on a dime, gets knocked about.", "stats": [-1, 1, 2, -2, 0], "bike": "inside", "tail": 0.0},
 	"broom": {"name": "Broom Rider", "desc": "The janitor's broom, on wheels. Light and twitchy, with sweeping mini-turbos.", "stats": [0, 1, -1, -1, 1], "bike": "outside", "tail": 0.3},
@@ -56,6 +78,17 @@ const WHEELS := {
 	"standard": {"name": "Standard", "desc": "Fat, grippy, dependable.", "r": 0.29, "wide": 0.3, "stats": [0, 0, 0, 0, 0]},
 	"slicks": {"name": "Slicks", "desc": "Thin and smooth: fast, but slow to grip.", "r": 0.28, "wide": 0.22, "stats": [1, -1, 0, -1, 1]},
 	"monster": {"name": "Monster", "desc": "Huge treads. Heavy, sluggish and slow to charge a drift.", "r": 0.39, "wide": 0.42, "stats": [1, -2, 0, 2, -1]},
+	# Original wheels (OriginalWheels draws them): thin, small, then fat.
+	"wire": {"name": "Wire Spokes", "desc": "Tall and thin. They roll fast and steer light, but take some turning.", "r": 0.33, "wide": 0.1, "stats": [1, -1, 1, -1, 0]},
+	"razors": {"name": "Razors", "desc": "The thinnest wheels going. Blistering in a line, skittish out of it.", "r": 0.31, "wide": 0.08, "stats": [2, -1, -1, -1, 1]},
+	"wagon": {"name": "Cartwheels", "desc": "Thin, wooden and heavier than they look. Slow to start, slow to stop.", "r": 0.34, "wide": 0.12, "stats": [1, -2, 0, 1, 0]},
+	"buttons": {"name": "Coat Buttons", "desc": "Tiny, and sewn on tight. Nippy and slidey, easily shoved.", "r": 0.18, "wide": 0.14, "stats": [-1, 1, 1, -2, 1]},
+	"mints": {"name": "Peppermints", "desc": "Small, round and gone in a flash.", "r": 0.18, "wide": 0.16, "stats": [-1, 2, 0, -1, 0]},
+	"skate": {"name": "Skate Wheels", "desc": "The smallest of the lot. They turn on nothing and slide for ages.", "r": 0.16, "wide": 0.24, "stats": [-2, 1, 1, -1, 1]},
+	"knobbly": {"name": "Knobblies", "desc": "Studs all over: they shrug off grass and dirt.", "r": 0.34, "wide": 0.34, "stats": [-1, 0, 0, 1, 0], "offroad": 0.1},
+	"whitewall": {"name": "Whitewalls", "desc": "Smooth and well mannered. Easy to steer, slow to charge a drift.", "r": 0.3, "wide": 0.22, "stats": [0, 0, 1, 0, -1]},
+	"turbofan": {"name": "Turbofans", "desc": "Racing dishes that pull the air through. A bit more top speed, a bit less turn.", "r": 0.3, "wide": 0.28, "stats": [1, 0, -1, 0, 0]},
+	"donuts": {"name": "Donuts", "desc": "Fat, iced and sprinkled. Heavy going, with lovely long drifts.", "r": 0.31, "wide": 0.36, "stats": [0, -1, -1, 1, 1]},
 	"pucks": {"name": "Pucks", "desc": "Flat little discs that slide where you point them: great for drifting.", "r": 0.23, "wide": 0.2, "stats": [-1, 0, 1, -1, 1]},
 	"bubbles": {"name": "Bubbles", "desc": "Glossy and bouncy. Zippy, but light.", "r": 0.29, "wide": 0.3, "stats": [0, 2, 0, -2, 0]},
 	"cardboard": {"name": "Cardboard Rolls", "desc": "Paper tubes with ink spokes. Quick and twitchy.", "r": 0.28, "wide": 0.28, "stats": [-1, 1, 1, -1, 0]},
@@ -76,7 +109,7 @@ const EXHAUSTS := {
 	"confetti": {"name": "Confetti Cannon", "desc": "A striped party cannon. Quick, with flashy mini-turbos.", "stats": [0, 1, -1, -1, 1], "flame": [Color("fff27a"), Color("ff4fb3")]},
 }
 
-## Each driver's own build: their default, and what CPUs drive.
+## Each driver's own build: their default, and what CPUs lean towards.
 const SIGNATURE := {
 	"orange_guy": {"body": "resurfacer", "wheels": "pucks", "exhaust": "goal_horn"},
 	"blue_guy": {"body": "hot_rod", "wheels": "pucks", "exhaust": "goal_horn"},
@@ -123,6 +156,20 @@ static func short_name(slot: String, id: String) -> String:
 
 static func signature(id: String) -> Dictionary:
 	return (SIGNATURE.get(id, DEFAULT) as Dictionary).duplicate()
+
+
+## How often a CPU sticks to its driver's own part, slot by slot.
+const CPU_OWN := 0.5
+
+
+## A CPU's build: each slot is the driver's own part half the time, otherwise
+## any part the player has open (nothing they haven't unlocked yet).
+static func cpu_build(id: String) -> Dictionary:
+	var out := signature(id)
+	for slot: String in SLOTS:
+		if randf() >= CPU_OWN:
+			out[slot] = Unlocks.parts(slot).pick_random()
+	return out
 
 
 static func table(slot: String) -> Dictionary:
@@ -204,6 +251,8 @@ static func _glass(color: Color) -> StandardMaterial3D:
 static func build_body(id: String, c: Node3D, m: Dictionary) -> void:
 	if BODIES.has(id) and BODIES[id].has("bike"):
 		BikeParts.build(id, c, m)
+		return
+	if OriginalKarts.build(id, c, m):
 		return
 	var p: Material = m.paint
 	var d: Material = m.dark
@@ -608,6 +657,9 @@ static func build_body(id: String, c: Node3D, m: Dictionary) -> void:
 # Built into `w` (the node that spins about X), radius r, width wide.
 
 static func build_wheel(id: String, w: Node3D, r: float, wide: float, m: Dictionary) -> void:
+	if OriginalWheels.build(id, w, r, wide, m):
+		Toon.merge(w)   # (studs, sprinkles, spokes: dozens of little pieces)
+		return
 	var side := Basis(Vector3.BACK, PI * 0.5)   # cylinders lie along X
 	match id:
 		"slicks":

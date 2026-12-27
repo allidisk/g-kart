@@ -106,6 +106,10 @@ var _build_ui: Control
 var _build_head: Label
 var _slot_cards: Array[PanelContainer] = []
 var _slot_sel := 0
+## Left / Right held in the builder: seconds till the next part flicks past.
+var _cycle_hold := 0.0
+const CYCLE_DELAY := 0.4
+const CYCLE_REPEAT := 0.13
 var _build := {}
 var _build_pips: Array = []   # per stat: Array[Panel] (7)
 var _build_delta: Array[Label] = []
@@ -543,8 +547,8 @@ func _make_build() -> void:
 	for i in KartParts.SLOTS.size():
 		var slot: String = KartParts.SLOTS[i]
 		var card := PanelContainer.new()
-		card.position = Vector2(48, 112 + i * 128)
-		card.custom_minimum_size = Vector2(580, 114)
+		card.position = Vector2(48, 104 + i * 152)
+		card.custom_minimum_size = Vector2(580, 142)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		_build_ui.add_child(card)
 		var mc := MarginContainer.new()
@@ -558,12 +562,17 @@ func _make_build() -> void:
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mc.add_child(v)
 		var tag := UIStyle.small_label(slot_names[slot], 20, UIStyle.ICE)
+		tag.name = "Tag"
 		v.add_child(tag)
 		var name_l := UIStyle.small_label("", 40, Color.WHITE)
 		name_l.name = "Name"
 		v.add_child(name_l)
 		var desc := UIStyle.small_label("", 20, Color(1, 1, 1, 0.85))
 		desc.name = "Desc"
+		# (Two lines, so a long one doesn't stretch the card over the preview.)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.custom_minimum_size = Vector2(530, 52)
+		desc.add_theme_constant_override("line_spacing", -3)
 		v.add_child(desc)
 		card.mouse_entered.connect(func() -> void:
 			if _screen == "build" and _slot_sel != i:
@@ -579,7 +588,7 @@ func _make_build() -> void:
 	# Stats: the driver plus the build, out of 7. Green pips = the parts added
 	# them, faded red = the parts took them away.
 	var sc := UIStyle.panel(Color(1, 1, 1, 0.9), 22)
-	sc.position = Vector2(48, 504)
+	sc.position = Vector2(48, 566)
 	sc.custom_minimum_size = Vector2(580, 0)
 	_build_ui.add_child(sc)
 	var m := MarginContainer.new()
@@ -650,6 +659,15 @@ func _handle_build_input() -> void:
 	elif Input.is_action_just_pressed("ui_left"):
 		_cycle_part(-1)
 		Sfx.ui("ui_move")
+	var held := int(Input.is_action_pressed("ui_right")) - int(Input.is_action_pressed("ui_left"))
+	if held == 0 or Input.is_action_just_pressed("ui_right") or Input.is_action_just_pressed("ui_left"):
+		_cycle_hold = CYCLE_DELAY
+	else:
+		_cycle_hold -= get_process_delta_time()
+		if _cycle_hold <= 0.0:
+			_cycle_hold = CYCLE_REPEAT
+			_cycle_part(held)
+			Sfx.ui("ui_move")
 	if Input.is_action_just_pressed("look_back"):
 		_build = KartParts.signature(_roster[_sel].id)
 		_refresh_build(true)
@@ -684,6 +702,9 @@ func _refresh_build(rebuild: bool) -> void:
 		var name_l := _slot_cards[i].find_child("Name", true, false) as Label
 		name_l.text = ("<  %s  >" % part.name) if on else str(part.name)
 		name_l.add_theme_color_override("font_color", UIStyle.GOLD if on else Color.WHITE)
+		# Which one of how many: "BODY  12 / 47".
+		var ids: Array = Unlocks.parts(slot)
+		(_slot_cards[i].find_child("Tag", true, false) as Label).text = "%s   %d / %d" % [slot.to_upper(), ids.find(_build[slot]) + 1, ids.size()]
 		(_slot_cards[i].find_child("Desc", true, false) as Label).text = KartParts.describe(slot, _build[slot])
 	var final := KartParts.stats(def, _build)
 	for s in STATS.size():

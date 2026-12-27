@@ -344,6 +344,7 @@ func _apply_stats() -> void:
 	offroad_mult = 0.4 + s.weight * 0.03
 	bike = str(KartParts.BODIES.get(parts.get("body", ""), {}).get("bike", ""))
 	offroad_mult += float(KartParts.BODIES.get(parts.get("body", ""), {}).get("offroad", 0.0))
+	offroad_mult += float(KartParts.WHEELS.get(parts.get("wheels", ""), {}).get("offroad", 0.0))
 	var c: Array = CLASSES.get(engine_cc, CLASSES[100])
 	max_speed *= c[0]
 	acceleration *= c[1]

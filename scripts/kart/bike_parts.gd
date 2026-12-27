@@ -81,6 +81,7 @@ static func build(id: String, c: Node3D, m: Dictionary) -> void:
 	var p: Material = m.paint
 	var d: Material = m.dark
 	var fz := front_z(id)
+	OriginalBikes.build(id, c, m)
 	match id:
 		"scooter", "pizza_scooter":
 			# Step-through: a front shield up to the bars, a low floorboard for
