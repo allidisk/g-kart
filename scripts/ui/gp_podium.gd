@@ -108,12 +108,12 @@ func _step(place: int, x: float, h: float, col: Color, id: String) -> void:
 		k.driver.express("happy", 60.0)
 
 
-## The kart a player raced in (CPUs: their signature kart).
+## The kart a player raced in (CPUs: the one they had all cup).
 func _build_of(id: String) -> Dictionary:
 	var i := GameSettings.party_index(id)
 	if i >= 0:
 		return GameSettings.party[i].get("build", {})
-	return GameSettings.builds.get(id, {}) if id == GrandPrix.player else {}
+	return GameSettings.builds.get(id, {}) if id == GrandPrix.player else GrandPrix.builds.get(id, {})
 
 
 func _confetti() -> void:

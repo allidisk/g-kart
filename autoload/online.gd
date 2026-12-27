@@ -578,7 +578,7 @@ func _make_lineup() -> Array:
 	var cpus: Array = []
 	for c in roster:
 		if not taken.has(c.id):
-			cpus.append({"driver": c.id, "build": {}, "peer": 0})
+			cpus.append({"driver": c.id, "build": KartParts.cpu_build(c.id), "peer": 0})
 	var grid: Array = []
 	grid.resize(Roster.GRID)
 	for i in humans.size():

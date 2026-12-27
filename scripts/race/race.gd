@@ -186,7 +186,7 @@ func _ready() -> void:
 		# The players (in a random order) sit together in the middle of the grid.
 		for def in _field(GameSettings.party.map(func(e: Dictionary) -> String: return str(e.driver))):
 			if GameSettings.party_index(def.id) < 0:
-				grid.append([def, {}, "cpu", 0])
+				grid.append([def, _cpu_build(def.id), "cpu", 0])
 		var seats := range(GameSettings.party.size())
 		seats.shuffle()
 		var first := floori((Roster.GRID - seats.size()) / 2.0)
@@ -200,15 +200,19 @@ func _ready() -> void:
 		for i in roster.size():
 			if roster[i].id == want:
 				mine = i
-		# Everyone else in roster order (on their signature karts), the player
+		# Everyone else in roster order, the player
 		# slotted in mid-grid with their own build.
 		for i in roster.size():
 			if i != mine and not time_trial:
-				var cpu_build := {}
+				var cpu_build := _cpu_build(roster[i].id)
 				if args.has("cpubikes"):
 					var bikes := KartParts.BODIES.keys().filter(func(id: String) -> bool: return KartParts.BODIES[id].has("bike"))
 					cpu_build = KartParts.signature(roster[i].id)
 					cpu_build.body = bikes[grid.size() % bikes.size()]
+				if args.has("cpubuilds"):   # debug: --cpubuilds=body/wheels,body/wheels...
+					var all := str(args.cpubuilds).split(",")
+					var b := all[grid.size() % all.size()].split("/")
+					cpu_build = {"body": b[0], "wheels": b[1]}
 				grid.append([roster[i], cpu_build, "cpu", 0])
 		var my_build: Dictionary = GameSettings.builds.get(roster[mine].id, {})
 		if args.has("build"):   # debug: --build=body,wheels,exhaust
@@ -229,6 +233,8 @@ func _ready() -> void:
 		k.name = "Kart_" + def.id
 		k.engine_cc = cc
 		k.setup(def, grid[slot][1])
+		if args.has("racelog"):
+			print("BUILD %s %s %s/%s/%s" % [role, def.id, k.parts.body, k.parts.wheels, k.parts.exhaust])
 		if role == "me" and args.has("forcebike"):   # (testing: kart vs bike handling, same stats)
 			k.bike = "" if str(args.forcebike) == "none" else str(args.forcebike)
 		k.remote = role == "remote"
@@ -1120,6 +1126,18 @@ func _read_party(args: Dictionary) -> void:
 		for i in clampi(int(args.split), 2, GameSettings.MAX_PARTY):
 			GameSettings.party.append({"driver": Roster.all()[i].id, "build": {}, "device": i})
 	split = GameSettings.is_split() and not online and not time_trial and not args.has("clip")
+
+
+## The kart a CPU drives: mostly their own parts, the odd one swapped. In a
+## Grand Prix they keep it for the whole cup. (--cpuown: always their own.)
+func _cpu_build(id: String) -> Dictionary:
+	if _args().has("cpuown"):
+		return KartParts.signature(id)
+	if not grand_prix:
+		return KartParts.cpu_build(id)
+	if not GrandPrix.builds.has(id):
+		GrandPrix.builds[id] = KartParts.cpu_build(id)
+	return GrandPrix.builds[id]
 
 
 ## Who's in this race: the players and their rivals (a cup keeps the same ones).
